@@ -4207,6 +4207,116 @@ if generatedParts[373] then
     spawnPos = generatedParts[373].Position
 end
 
+local function buildR6Display(prefix, x, z, skin, shirt, pants, hatColor, bandColor, emblemMode)
+    local groundY = spawnPos.Y + 0.5
+
+    local function part(label, sx, sy, sz, px, py, pz, color, partType)
+        local cf = CFrame.new(px, py, pz)
+        local p = CreatePart(partType or "Normal", cf, workspace)
+
+        if not p then
+            warn("Failed to create " .. label)
+            return nil
+        end
+
+        SetName(p, prefix .. "_" .. label)
+        Resize(p, Vector3.new(sx, sy, sz), cf)
+        Color(p, color)
+        Setmate(p, Enum.Material.SmoothPlastic)
+        SetAnchor(true, p)
+        SetCollision(p, false)
+
+        return p
+    end
+
+    local feetY = groundY + 4
+    local torsoY = groundY + 12.5
+    local headY = groundY + 19
+
+    -- R6 body
+    part("LeftLeg", 3, 8, 2.8, x-1.55, feetY, z, pants)
+    part("RightLeg", 3, 8, 2.8, x+1.55, feetY, z, pants)
+
+    part("Torso", 6, 9, 3.2, x, torsoY, z, shirt)
+
+    part("LeftArm", 2.8, 9, 2.8, x-4.4, torsoY, z, skin)
+    part("RightArm", 2.8, 9, 2.8, x+4.4, torsoY, z, skin)
+
+    part("Head", 4.8, 6, 4.6, x, headY, z, skin)
+
+    -- Fedora
+    part("HatBrim", 6.2, 0.65, 5.8,
+    x, groundY+22.35, z, hatColor)
+
+    part("HatCrown", 4.1, 2, 3.9,
+        x, groundY+23.55, z, hatColor)
+
+    part("HatRedBand", 4.18, 0.38, 4,
+        x, groundY+22.85, z, bandColor)
+
+    -- Small flag
+    part("FlagPole", 0.16, 2.1, 0.16,
+        x+2.35, groundY+24, z,
+        Color3.fromRGB(35,35,35))
+
+    part("Flag", 1.05, 0.68, 0.12,
+        x+2.85, groundY+24.55, z,
+        Color3.fromRGB(210,65,35))
+
+    -- Chest designs
+    if emblemMode == "SMILE" then
+        part("WhiteChestPanel", 4.4, 4.2, 0.14,
+            x, torsoY+0.15, z-1.72,
+            Color3.fromRGB(235,235,225))
+
+        part("YellowFace", 3.35, 3.35, 0.18,
+               x, torsoY+0.15, z-1.84,
+           Color3.fromRGB(245,215,35))
+
+        part("LeftEye", 0.42, 0.55, 0.12,
+            x-0.72, torsoY+0.72, z-1.96,
+            Color3.fromRGB(25,25,25))
+
+        part("RightEye", 0.42, 0.55, 0.12,
+            x+0.72, torsoY+0.72, z-1.96,
+            Color3.fromRGB(25,25,25))
+
+        part("Mouth", 1.35, 0.48, 0.12,
+            x, torsoY-0.65, z-1.98,
+            Color3.fromRGB(30,30,30))
+
+    elseif emblemMode == "UN" then
+        part("UNChestPanel", 3.7, 3.2, 0.12,
+            x, torsoY+0.2, z-1.68,
+            Color3.fromRGB(80,105,150))
+    end
+end
+
+-- LEFT: UnethicalNetworks730
+buildR6Display(
+    "Statue_UnethicalNetworks730",
+    spawnPos.X-10.5,
+    spawnPos.Z,
+    Color3.fromRGB(12,12,15),
+    Color3.fromRGB(12,12,15),
+    Color3.fromRGB(12,12,15),
+    Color3.fromRGB(42,29,25),
+    Color3.fromRGB(135,25,35),
+    "SMILE"
+)
+
+-- RIGHT: 1x1x1x1x1x1x1x1x1gof
+buildR6Display(
+    "Statue_1x1x1x1x1x1x1x1x1gof",
+    spawnPos.X+10.5,
+    spawnPos.Z,
+    Color3.fromRGB(0,210,215),
+    Color3.fromRGB(125,91,65),
+    Color3.fromRGB(0,105,170),
+    Color3.fromRGB(42,29,25),
+    Color3.fromRGB(135,25,35),
+    "UN"
+)
 -- Flush all original and added F3X changes.
 FlushDecor()
 
