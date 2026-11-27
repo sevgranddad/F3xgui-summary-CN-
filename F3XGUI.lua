@@ -1,517 +1,220 @@
-
---[[
-    UN F3X GUI
-    Glass Blue Edition
-    UI + Realm Prototype
-    Author: sevgranddad
-]]
+-- MEGA COFFEE | Auto Builder
+-- Install as a Script in ServerScriptService in YOUR Roblox Studio experience.
+-- Run once in Studio. The build is created around CONFIG.Origin.
+-- Requires Roblox Studio/server execution; this is not an Android-client executor script.
 
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
-local SoundService = game:GetService("SoundService")
+local Workspace = game:GetService("Workspace")
 
-local Player = Players.LocalPlayer
-local PlayerGui = Player:WaitForChild("PlayerGui")
-
--- 清理旧界面
-local old = PlayerGui:FindFirstChild("UNF3X_GlassBlue")
-if old then old:Destroy() end
-
-local Theme = {
-    Background = Color3.fromRGB(13, 21, 32),
-    Panel = Color3.fromRGB(20, 34, 49),
-    Panel2 = Color3.fromRGB(27, 45, 63),
-    Blue = Color3.fromRGB(65, 170, 255),
-    Text = Color3.fromRGB(235, 245, 255),
-    SubText = Color3.fromRGB(139, 166, 190),
-    Border = Color3.fromRGB(65, 112, 150),
-    Green = Color3.fromRGB(80, 210, 155)
+local CONFIG = {
+    Origin = Vector3.new(0, 0, 0), -- Change this to move the whole build.
+    BuildName = "MEGA_COFFEE_AUTO_BUILD",
+    StatueHeight = 25, -- studs, measured from pedestal top to avatar head
+    Usernames = {
+        "UnethicalNetworks730",
+        "1x1x1x1x1x1x1x1x1gof",
+    },
 }
 
-local function Create(class, properties, parent)
-    local object = Instance.new(class)
-    for key, value in pairs(properties) do
-        object[key] = value
+-- Remove the previous copy so rerunning the script does not duplicate the build.
+local previous = Workspace:FindFirstChild(CONFIG.BuildName)
+if previous then
+    previous:Destroy()
+end
+
+local build = Instance.new("Model")
+build.Name = CONFIG.BuildName
+build.Parent = Workspace
+
+local function part(name, size, cf, color, material, parent)
+    local p = Instance.new("Part")
+    p.Name = name
+    p.Size = size
+    p.CFrame = cf
+    p.Anchored = true
+    p.TopSurface = Enum.SurfaceType.Smooth
+    p.BottomSurface = Enum.SurfaceType.Smooth
+    p.Color = color or Color3.fromRGB(70, 70, 70)
+    p.Material = material or Enum.Material.SmoothPlastic
+    p.Parent = parent or build
+    return p
+end
+
+local function textOnFace(target, face, title, body, color)
+    local gui = Instance.new("SurfaceGui")
+    gui.Name = "SignGui"
+    gui.Face = face
+    gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+    gui.PixelsPerStud = 45
+    gui.Parent = target
+
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.fromScale(1, 1)
+    frame.BackgroundColor3 = Color3.fromRGB(25, 24, 22)
+    frame.BackgroundTransparency = 0.08
+    frame.Parent = gui
+
+    local top = Instance.new("TextLabel")
+    top.BackgroundTransparency = 1
+    top.Size = UDim2.fromScale(0.94, 0.43)
+    top.Position = UDim2.fromScale(0.03, 0.04)
+    top.Font = Enum.Font.GothamBlack
+    top.Text = title
+    top.TextScaled = true
+    top.TextColor3 = color or Color3.fromRGB(238, 178, 92)
+    top.Parent = frame
+
+    local lower = Instance.new("TextLabel")
+    lower.BackgroundTransparency = 1
+    lower.Size = UDim2.fromScale(0.92, 0.48)
+    lower.Position = UDim2.fromScale(0.04, 0.48)
+    lower.Font = Enum.Font.GothamMedium
+    lower.Text = body
+    lower.TextWrapped = true
+    lower.TextScaled = true
+    lower.TextColor3 = Color3.fromRGB(255, 255, 255)
+    lower.Parent = frame
+end
+
+local O = CONFIG.Origin
+local function cf(x, y, z, yaw)
+    return CFrame.new(O + Vector3.new(x, y, z)) * CFrame.Angles(0, math.rad(yaw or 0), 0)
+end
+
+-- Site and floor
+part("Foundation", Vector3.new(92, 1, 76), cf(0, -0.5, -4), Color3.fromRGB(45, 45, 45), Enum.Material.Concrete)
+part("FrontWalkway", Vector3.new(92, 0.35, 18), cf(0, 0.18, -49), Color3.fromRGB(165, 159, 148), Enum.Material.Concrete)
+part("CafeFloor", Vector3.new(66, 1, 42), cf(0, 0.5, 0), Color3.fromRGB(218, 207, 187), Enum.Material.WoodPlanks)
+
+-- Main cafe shell: front is toward negative Z.
+part("BackWall", Vector3.new(66, 18, 1), cf(0, 9.5, 21), Color3.fromRGB(48, 42, 36), Enum.Material.Brick)
+part("LeftWall", Vector3.new(1, 18, 42), cf(-33, 9.5, 0), Color3.fromRGB(48, 42, 36), Enum.Material.Brick)
+part("RightWall", Vector3.new(1, 18, 42), cf(33, 9.5, 0), Color3.fromRGB(48, 42, 36), Enum.Material.Brick)
+part("Roof", Vector3.new(68, 1.2, 44), cf(0, 18.8, 0), Color3.fromRGB(35, 35, 35), Enum.Material.Metal)
+
+-- Warm wood fascia and front glazing, with a clear central doorway.
+part("FrontHeader", Vector3.new(66, 3, 1.2), cf(0, 17.2, -21), Color3.fromRGB(80, 48, 29), Enum.Material.Wood)
+part("FrontLeftPier", Vector3.new(2, 14, 1.2), cf(-32, 8.5, -21), Color3.fromRGB(65, 48, 37), Enum.Material.Wood)
+part("FrontRightPier", Vector3.new(2, 14, 1.2), cf(32, 8.5, -21), Color3.fromRGB(65, 48, 37), Enum.Material.Wood)
+part("LeftGlass", Vector3.new(27, 13, 0.35), cf(-17, 8.5, -21.15), Color3.fromRGB(133, 190, 202), Enum.Material.Glass)
+part("RightGlass", Vector3.new(27, 13, 0.35), cf(17, 8.5, -21.15), Color3.fromRGB(133, 190, 202), Enum.Material.Glass)
+part("DoorFrameLeft", Vector3.new(0.5, 12, 0.7), cf(-3.1, 6.5, -21), Color3.fromRGB(37, 31, 27), Enum.Material.Metal)
+part("DoorFrameRight", Vector3.new(0.5, 12, 0.7), cf(3.1, 6.5, -21), Color3.fromRGB(37, 31, 27), Enum.Material.Metal)
+part("DoorTop", Vector3.new(6.7, 0.5, 0.7), cf(0, 12.5, -21), Color3.fromRGB(37, 31, 27), Enum.Material.Metal)
+part("DoorGlass", Vector3.new(5.8, 11.5, 0.2), cf(0, 6.5, -21.2), Color3.fromRGB(111, 174, 190), Enum.Material.Glass)
+part("DoorHandle", Vector3.new(0.18, 2, 0.18), cf(2.25, 6.2, -21.55), Color3.fromRGB(220, 180, 100), Enum.Material.Metal)
+
+-- Brand sign
+local brand = part("MEGA_COFFEE_Sign", Vector3.new(28, 4.2, 0.6), cf(0, 15.1, -21.9), Color3.fromRGB(28, 25, 22), Enum.Material.SmoothPlastic)
+textOnFace(brand, Enum.NormalId.Front, "MEGA COFFEE", "FRESH COFFEE  •  GOOD VIBES", Color3.fromRGB(238, 178, 92))
+
+-- Interior counter, menu boards, seating, lights
+part("ServiceCounter", Vector3.new(25, 3.2, 4), cf(0, 2.1, 9), Color3.fromRGB(94, 58, 36), Enum.Material.Wood)
+part("CounterTop", Vector3.new(26, 0.45, 4.4), cf(0, 3.9, 9), Color3.fromRGB(48, 43, 39), Enum.Material.Marble)
+for i = -1, 1 do
+    local menu = part("MenuBoard", Vector3.new(7, 4, 0.35), cf(i * 8, 14.2, 20.25), Color3.fromRGB(29, 27, 25), Enum.Material.SmoothPlastic)
+    textOnFace(menu, Enum.NormalId.Front, "COFFEE", "LATTE  •  MOCHA\nCAPPUCCINO  •  TEA", Color3.fromRGB(238, 178, 92))
+end
+
+local function tableSet(x, z)
+    part("CafeTableTop", Vector3.new(7, 0.45, 7), cf(x, 3, z), Color3.fromRGB(116, 75, 48), Enum.Material.Wood)
+    part("CafeTableBase", Vector3.new(0.8, 2.5, 0.8), cf(x, 1.5, z), Color3.fromRGB(45, 43, 40), Enum.Material.Metal)
+    for _, dx in ipairs({-4.7, 4.7}) do
+        part("CafeChairSeat", Vector3.new(3.2, 0.5, 3.2), cf(x + dx, 2.2, z), Color3.fromRGB(65, 48, 38), Enum.Material.Wood)
+        part("CafeChairBack", Vector3.new(3.2, 3, 0.45), cf(x + dx, 3.7, z + 1.35), Color3.fromRGB(65, 48, 38), Enum.Material.Wood)
     end
-    object.Parent = parent
-    return object
+end
+tableSet(-20, -5)
+tableSet(20, -5)
+tableSet(-20, 10)
+tableSet(20, 10)
+
+for _, x in ipairs({-22, -11, 0, 11, 22}) do
+    local lamp = part("CeilingLamp", Vector3.new(1.2, 0.35, 1.2), cf(x, 17.8, -4), Color3.fromRGB(255, 220, 160), Enum.Material.Neon)
+    local light = Instance.new("PointLight")
+    light.Color = Color3.fromRGB(255, 211, 151)
+    light.Brightness = 1.4
+    light.Range = 22
+    light.Parent = lamp
 end
 
-local function Corner(parent, radius)
-    Create("UICorner", {
-        CornerRadius = UDim.new(0, radius or 10)
-    }, parent)
+-- Statue plinths and welcome sign. Statues are positioned to flank the entrance.
+local function makePedestal(x, label)
+    part(label .. "_Pedestal", Vector3.new(11, 2, 11), cf(x, 1.5, -42), Color3.fromRGB(49, 48, 47), Enum.Material.Granite)
+    part(label .. "_GoldTrim", Vector3.new(11.3, 0.25, 11.3), cf(x, 2.65, -42), Color3.fromRGB(204, 153, 73), Enum.Material.Metal)
 end
+makePedestal(-24, "LeftStatue")
+makePedestal(24, "RightStatue")
 
-local function Stroke(parent)
-    Create("UIStroke", {
-        Color = Theme.Border,
-        Transparency = 0.45,
-        Thickness = 1
-    }, parent)
-end
+local welcome = part("RealmWelcomeSign", Vector3.new(18, 7, 0.8), cf(0, 5.8, -43), Color3.fromRGB(27, 25, 23), Enum.Material.SmoothPlastic)
+textOnFace(welcome, Enum.NormalId.Front, "WELCOME!", "Hey bro, you've been teleported to\nUnethicalNetworks730's realm.\nEnjoy your stay!", Color3.fromRGB(238, 178, 92))
 
-local function Label(parent, content, size, color)
-    return Create("TextLabel", {
-        BackgroundTransparency = 1,
-        Text = content,
-        TextSize = size or 14,
-        TextColor3 = color or Theme.Text,
-        Font = Enum.Font.GothamMedium,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Center,
-        Size = UDim2.new(1, -20, 0, 25)
-    }, parent)
-end
-
-local Screen = Create("ScreenGui", {
-    Name = "UNF3X_GlassBlue",
-    ResetOnSpawn = false,
-    DisplayOrder = 100
-}, PlayerGui)
-
-local Scale = Create("UIScale", {
-    Scale = 1
-}, Screen)
-
-local Main = Create("Frame", {
-    Name = "Main",
-    Size = UDim2.fromOffset(700, 455),
-    Position = UDim2.fromScale(0.5, 0.5),
-    AnchorPoint = Vector2.new(0.5, 0.5),
-    BackgroundColor3 = Theme.Background,
-    BackgroundTransparency = 0.06,
-    BorderSizePixel = 0
-}, Screen)
-
-Corner(Main, 15)
-Stroke(Main)
-
-local function UpdateScale()
-    local camera = workspace.CurrentCamera
-    if not camera then return end
-
-    local viewport = camera.ViewportSize
-    Scale.Scale = math.clamp(
-        math.min(viewport.X / 740, viewport.Y / 490),
-        0.55,
-        1
-    )
-end
-
-UpdateScale()
-
-if workspace.CurrentCamera then
-    workspace.CurrentCamera:GetPropertyChangedSignal(
-        "ViewportSize"
-    ):Connect(UpdateScale)
-end
-
--- Header
-local Header = Create("Frame", {
-    Size = UDim2.new(1, 0, 0, 56),
-    BackgroundColor3 = Theme.Panel,
-    BackgroundTransparency = 0.1,
-    BorderSizePixel = 0
-}, Main)
-
-Corner(Header, 15)
-
-local Logo = Label(Header, "UN F3X", 20)
-Logo.Position = UDim2.fromOffset(17, 4)
-Logo.Font = Enum.Font.GothamBold
-Logo.Size = UDim2.new(0, 190, 0, 28)
-
-local Subtitle = Label(Header, "GLASS BLUE EDITION  |  sevgranddad", 10, Theme.Blue)
-Subtitle.Position = UDim2.fromOffset(19, 31)
-
-local Close = Create("TextButton", {
-    Text = "×",
-    Size = UDim2.fromOffset(36, 34),
-    Position = UDim2.new(1, -45, 0, 10),
-    BackgroundColor3 = Theme.Panel2,
-    TextColor3 = Theme.Text,
-    TextSize = 23,
-    Font = Enum.Font.GothamBold,
-    BorderSizePixel = 0
-}, Header)
-Corner(Close, 8)
-
--- Sidebar
-local Sidebar = Create("Frame", {
-    Position = UDim2.fromOffset(12, 68),
-    Size = UDim2.new(0, 145, 1, -80),
-    BackgroundColor3 = Theme.Panel,
-    BackgroundTransparency = 0.12,
-    BorderSizePixel = 0
-}, Main)
-Corner(Sidebar, 12)
-Stroke(Sidebar)
-
-Create("UIPadding", {
-    PaddingTop = UDim.new(0, 12),
-    PaddingLeft = UDim.new(0, 9),
-    PaddingRight = UDim.new(0, 9)
-}, Sidebar)
-
-Create("UIListLayout", {
-    Padding = UDim.new(0, 7),
-    SortOrder = Enum.SortOrder.LayoutOrder
-}, Sidebar)
-
--- Content
-local Content = Create("Frame", {
-    Position = UDim2.new(0, 169, 0, 68),
-    Size = UDim2.new(1, -181, 1, -80),
-    BackgroundColor3 = Theme.Panel,
-    BackgroundTransparency = 0.15,
-    BorderSizePixel = 0
-}, Main)
-Corner(Content, 12)
-Stroke(Content)
-
-local PageTitle = Label(Content, "主页", 21)
-PageTitle.Position = UDim2.fromOffset(17, 10)
-PageTitle.Font = Enum.Font.GothamBold
-PageTitle.Size = UDim2.new(1, -34, 0, 35)
-
-local PageDescription = Label(Content, "UN F3X 控制中心", 12, Theme.SubText)
-PageDescription.Position = UDim2.fromOffset(18, 43)
-
-local PageArea = Create("ScrollingFrame", {
-    Position = UDim2.fromOffset(15, 77),
-    Size = UDim2.new(1, -30, 1, -89),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 3,
-    ScrollBarImageColor3 = Theme.Blue,
-    CanvasSize = UDim2.new()
-}, Content)
-
-local PageLayout = Create("UIListLayout", {
-    Padding = UDim.new(0, 9),
-    SortOrder = Enum.SortOrder.LayoutOrder
-}, PageArea)
-
-PageLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-    PageArea.CanvasSize = UDim2.new(
-        0, 0, 0, PageLayout.AbsoluteContentSize.Y + 10
-    )
-end)
-
-local Pages = {}
-local CurrentPage
-
-local function CreatePage(name, description)
-    local page = Create("Frame", {
-        Name = name,
-        Size = UDim2.new(1, 0, 0, 0),
-        AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundTransparency = 1,
-        Visible = false
-    }, PageArea)
-
-    Create("UIListLayout", {
-        Padding = UDim.new(0, 9),
-        SortOrder = Enum.SortOrder.LayoutOrder
-    }, page)
-
-    Pages[name] = {
-        Frame = page,
-        Description = description
-    }
-
-    return page
-end
-
-local function Card(parent, title, description)
-    local card = Create("Frame", {
-        Size = UDim2.new(1, 0, 0, 75),
-        BackgroundColor3 = Theme.Panel2,
-        BorderSizePixel = 0
-    }, parent)
-    Corner(card, 10)
-
-    local titleLabel = Label(card, title, 14)
-    titleLabel.Position = UDim2.fromOffset(12, 7)
-
-    local desc = Label(card, description, 11, Theme.SubText)
-    desc.Position = UDim2.fromOffset(12, 35)
-
-    return card
-end
-
-local function ActionCard(parent, title, description, buttonText, callback)
-    local card = Create("Frame", {
-        Size = UDim2.new(1, 0, 0, 82),
-        BackgroundColor3 = Theme.Panel2,
-        BorderSizePixel = 0
-    }, parent)
-    Corner(card, 10)
-
-    local titleLabel = Label(card, title, 14)
-    titleLabel.Position = UDim2.fromOffset(12, 5)
-    titleLabel.Size = UDim2.new(1, -125, 0, 27)
-
-    local desc = Label(card, description, 10, Theme.SubText)
-    desc.Position = UDim2.fromOffset(12, 36)
-    desc.Size = UDim2.new(1, -125, 0, 25)
-
-    local button = Create("TextButton", {
-        Size = UDim2.fromOffset(95, 34),
-        Position = UDim2.new(1, -107, 0.5, -17),
-        BackgroundColor3 = Theme.Blue,
-        Text = buttonText,
-        TextColor3 = Color3.new(1, 1, 1),
-        TextSize = 11,
-        Font = Enum.Font.GothamBold,
-        BorderSizePixel = 0
-    }, card)
-    Corner(button, 8)
-
-    button.MouseButton1Click:Connect(function()
-        if callback then callback() end
-    end)
-
-    return button
-end
-
--- Pages
-local Home = CreatePage("主页", "UN F3X 控制中心")
-Card(Home, "欢迎使用 UN F3X", "Glass Blue Edition")
-Card(Home, "UI 信息", "原生 Roblox Instance 构建")
-Card(Home, "设备支持", "Mobile / Desktop")
-
-local Build = CreatePage("建筑", "F3X 建筑工具")
-Card(Build, "F3X 工具", "原版工具入口将在接入原版回调后启用")
-Card(Build, "建筑操作", "请在有授权的体验中使用 F3X")
-Card(Build, "建筑说明", "此页面不会伪造服务器建筑操作")
-
-local Environment = CreatePage("环境", "环境视觉设置")
-Card(Environment, "天空盒", "UN 主题天空盒配置入口")
-Card(Environment, "环境颜色", "环境颜色配置入口")
-
-local Appearance = CreatePage("外观", "自定义界面外观")
-Card(Appearance, "主题颜色", "Glass Blue")
-Card(Appearance, "透明度", "玻璃质感")
-
-local Characters = CreatePage("角色", "角色展示")
-Card(Characters, "1x1x1x1x1x1x1x1x1gof", "中央角色展示配置")
-Card(Characters, "角色说明", "角色外观需要通过授权模型或头像资源导入")
-
-local Realm = CreatePage("Realm", "UN Coffee Shop 领域")
-Card(Realm, "UN COFFEE SHOP", "小型咖啡店领域")
-Card(Realm, "中央人物", "1x1x1x1x1x1x1x1x1gof")
-Card(Realm, "领域天空", "UN 主题天空盒")
-Card(Realm, "入口告示", "欢迎来到 UN 的领域，请享受咖啡时光")
-Card(Realm, "F3X 建造", "请接入你原版 F3X 的授权建筑回调")
-
-local Settings = CreatePage("设置", "客户端界面设置")
-Card(Settings, "界面信息", "UN F3X GUI")
-Card(Settings, "作者", "sevgranddad")
-
--- Music
-local MUSIC_ID = "rbxassetid://88523902860927"
-local musicEnabled = true
-local music
-
-local function StartMusic()
-    if music then
-        music:Destroy()
-    end
-
-    music = Create("Sound", {
-        Name = "UNCoffeeShopMusic",
-        SoundId = MUSIC_ID,
-        Volume = 0.45,
-        Looped = true
-    }, SoundService)
-
-    music:Play()
-end
-
-local MusicPage = CreatePage("音乐", "UN Coffee Shop 背景音乐")
-Card(MusicPage, "Unhappy", "音频 ID: 88523902860927")
-
-local musicButton
-
-musicButton = ActionCard(
-    MusicPage,
-    "背景音乐",
-    "进入领域时自动播放 Unhappy",
-    "暂停音乐",
-    function()
-        if not music then return end
-
-        if music.IsPlaying then
-            music:Pause()
-            musicButton.Text = "播放音乐"
-        else
-            music:Resume()
-            musicButton.Text = "暂停音乐"
+local function anchorModel(model)
+    for _, descendant in ipairs(model:GetDescendants()) do
+        if descendant:IsA("BasePart") then
+            descendant.Anchored = true
+            descendant.CanCollide = true
+        elseif descendant:IsA("Script") or descendant:IsA("LocalScript") then
+            descendant:Destroy()
         end
     end
-)
-
-local volumeCard = Create("Frame", {
-    Size = UDim2.new(1, 0, 0, 85),
-    BackgroundColor3 = Theme.Panel2,
-    BorderSizePixel = 0
-}, MusicPage)
-Corner(volumeCard, 10)
-
-local volumeLabel = Label(volumeCard, "音量：45%", 12)
-volumeLabel.Position = UDim2.fromOffset(12, 7)
-
-local volumeBar = Create("Frame", {
-    Position = UDim2.fromOffset(12, 48),
-    Size = UDim2.new(1, -24, 0, 8),
-    BackgroundColor3 = Theme.Panel,
-    BorderSizePixel = 0
-}, volumeCard)
-Corner(volumeBar, 5)
-
-local volumeFill = Create("Frame", {
-    Size = UDim2.fromScale(0.45, 1),
-    BackgroundColor3 = Theme.Blue,
-    BorderSizePixel = 0
-}, volumeBar)
-Corner(volumeFill, 5)
-
-local volumeButton = Create("TextButton", {
-    BackgroundTransparency = 1,
-    Text = "",
-    Size = UDim2.new(1, 0, 0, 30),
-    Position = UDim2.fromOffset(0, 37)
-}, volumeCard)
-
-volumeButton.MouseButton1Down:Connect(function()
-    -- 点击音量条可调节音量
-end)
-
--- Navigation
-local Tabs = {
-    {"主页", "⌂"},
-    {"建筑", "▦"},
-    {"环境", "☁"},
-    {"角色", "♙"},
-    {"Realm", "◇"},
-    {"音乐", "♫"},
-    {"外观", "◈"},
-    {"设置", "⚙"}
-}
-
-local NavButtons = {}
-
-local function SwitchPage(name)
-    if not Pages[name] then return end
-
-    for pageName, data in pairs(Pages) do
-        data.Frame.Visible = pageName == name
-    end
-
-    PageArea.CanvasPosition = Vector2.zero
-    PageTitle.Text = name
-    PageDescription.Text = Pages[name].Description
-    CurrentPage = name
-
-    for buttonName, button in pairs(NavButtons) do
-        local active = buttonName == name
-
-        TweenService:Create(button, TweenInfo.new(0.15), {
-            BackgroundTransparency = active and 0 or 1,
-            BackgroundColor3 = active and Theme.Blue or Theme.Panel2,
-            TextColor3 = active and Color3.new(1, 1, 1) or Theme.SubText
-        }):Play()
-    end
 end
 
-for index, tab in ipairs(Tabs) do
-    local name, symbol = tab[1], tab[2]
-
-    local button = Create("TextButton", {
-        Name = name,
-        Size = UDim2.new(1, 0, 0, 36),
-        BackgroundColor3 = Theme.Panel2,
-        BackgroundTransparency = 1,
-        Text = symbol .. "   " .. name,
-        TextColor3 = Theme.SubText,
-        TextSize = 12,
-        Font = Enum.Font.GothamMedium,
-        BorderSizePixel = 0,
-        LayoutOrder = index
-    }, Sidebar)
-
-    Corner(button, 8)
-    NavButtons[name] = button
-
-    button.MouseButton1Click:Connect(function()
-        SwitchPage(name)
+local function createStatue(username, x, pedestalTopY)
+    local ok, userIdOrError = pcall(function()
+        return Players:GetUserIdFromNameAsync(username)
     end)
+    if not ok then
+        warn("[MEGA COFFEE] Could not find Roblox user " .. username .. ": " .. tostring(userIdOrError))
+        return
+    end
+
+    local descOk, descriptionOrError = pcall(function()
+        return Players:GetHumanoidDescriptionFromUserIdAsync(userIdOrError)
+    end)
+    if not descOk then
+        warn("[MEGA COFFEE] Could not load avatar description for " .. username .. ": " .. tostring(descriptionOrError))
+        return
+    end
+
+    local modelOk, modelOrError = pcall(function()
+        return Players:CreateHumanoidModelFromDescriptionAsync(descriptionOrError, Enum.HumanoidRigType.R15)
+    end)
+    if not modelOk then
+        warn("[MEGA COFFEE] Could not create avatar model for " .. username .. ": " .. tostring(modelOrError))
+        return
+    end
+
+    local avatar = modelOrError
+    avatar.Name = username .. "_25_Stud_Statue"
+    avatar.Parent = build
+
+    local humanoid = avatar:FindFirstChildOfClass("Humanoid")
+    if humanoid then
+        humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+        humanoid.AutoRotate = false
+        humanoid.BreakJointsOnDeath = false
+    end
+
+    -- Face toward the cafe/front approach (-Z). Scale the complete avatar to 25 studs tall.
+    avatar:PivotTo(CFrame.new(O + Vector3.new(x, pedestalTopY, -42)))
+    local _, initialSize = avatar:GetBoundingBox()
+    if initialSize.Y <= 0 then
+        avatar:Destroy()
+        warn("[MEGA COFFEE] Avatar has an invalid bounding-box height: " .. username)
+        return
+    end
+    avatar:ScaleTo(CONFIG.StatueHeight / initialSize.Y)
+
+    -- Re-seat the scaled avatar so its feet sit exactly on the pedestal.
+    local boxCFrame, boxSize = avatar:GetBoundingBox()
+    local bottomY = boxCFrame.Position.Y - boxSize.Y / 2
+    avatar:PivotTo(avatar:GetPivot() + Vector3.new(0, pedestalTopY - bottomY, 0))
+    anchorModel(avatar)
 end
 
-SwitchPage("主页")
+createStatue(CONFIG.Usernames[1], -24, O.Y + 2.78)
+createStatue(CONFIG.Usernames[2], 24, O.Y + 2.78)
 
--- Window dragging
-local dragging = false
-local dragStart
-local startPosition
-
-Header.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-    or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPosition = Main.Position
-    end
-end)
-
-UserInputService.InputChanged:Connect(function(input)
-    if dragging and (
-        input.UserInputType == Enum.UserInputType.MouseMovement
-        or input.UserInputType == Enum.UserInputType.Touch
-    ) then
-        local delta = input.Position - dragStart
-
-        Main.Position = UDim2.new(
-            startPosition.X.Scale,
-            startPosition.X.Offset + delta.X,
-            startPosition.Y.Scale,
-            startPosition.Y.Offset + delta.Y
-        )
-    end
-end)
-
-UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-    or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = false
-    end
-end)
-
-Close.MouseButton1Click:Connect(function()
-    Screen:Destroy()
-    if music then
-        music:Stop()
-        music:Destroy()
-    end
-end)
-
--- Opening animation
-Main.BackgroundTransparency = 1
-Main.Size = UDim2.fromOffset(650, 420)
-
-TweenService:Create(Main, TweenInfo.new(
-    0.35,
-    Enum.EasingStyle.Quint,
-    Enum.EasingDirection.Out
-), {
-    BackgroundTransparency = 0.06,
-    Size = UDim2.fromOffset(700, 455)
-}):Play()
-
--- 自动播放 Unhappy
-StartMusic()
-
-print("[UN F3X] Glass Blue Edition loaded.")
+print("[MEGA COFFEE] Build created. Check Output for avatar-loading warnings.")
+print("[MEGA COFFEE] If the avatars do not load, verify the usernames and retry in Studio with internet access.")
