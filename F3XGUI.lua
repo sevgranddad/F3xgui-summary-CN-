@@ -10,7 +10,7 @@ Changes:
 Important limitations:
   * The two mannequins are R6-shaped static displays, not live avatar
     imports; exact avatar clothes/accessories require avatar asset data.
-  * The provided F3X SyncAPI source has no replicated text GUI operation,
+  * The provided F3X SyncAPI source has no replicated text gui operation,
     so the sign panel is built but its wording is not rendered as text.
   * The original source's full-map BasePart cleanup is retained as requested.
   * Run only in your own game with authorized F3X permissions.
@@ -4215,56 +4215,118 @@ if generatedParts[373] then
     spawnPos = generatedParts[373].Position
 end
 
-local function buildR6Display(prefix, x, z, skin, shirt, pants)
+-- MEGA COFFEE AVATAR STATUES
+-- 25 studs high, R6-inspired proportions
+
+local function buildR6Display(prefix, x, z, skin, shirt, pants, hatColor, bandColor, emblemMode)
     local groundY = spawnPos.Y + 0.5
-    local function part(label, sx, sy, sz, px, py, pz, color)
-        return addStaticPart(
-            prefix .. "_" .. label,
-            Vector3.new(sx, sy, sz),
-            CFrame.new(px, py, pz),
-            color,
-            Enum.Material.SmoothPlastic
-        )
+
+    local function part(label, sx, sy, sz, px, py, pz, color, partType)
+        local cf = CFrame.new(px, py, pz)
+        local p = CreatePart(partType or "Normal", cf, workspace)
+
+        if not p then
+            warn("Failed to create " .. label)
+            return nil
+        end
+
+        SetName(p, prefix .. "_" .. label)
+        Resize(p, Vector3.new(sx, sy, sz), cf)
+        Color(p, color)
+        Setmate(p, Enum.Material.SmoothPlastic)
+        SetAnchor(true, p)
+        SetCollision(p, false)
+
+        return p
     end
 
-    -- 25-stud overall display height, using classic R6 body-part proportions.
-    part("LeftLeg", 3.0, 7.2, 3.0, x - 1.35, groundY + 3.6, z, pants)
-    part("RightLeg", 3.0, 7.2, 3.0, x + 1.35, groundY + 3.6, z, pants)
-    part("Torso", 5.4, 7.0, 3.0, x, groundY + 10.7, z, shirt)
-    part("LeftArm", 2.5, 7.0, 2.5, x - 4.0, groundY + 10.7, z, shirt)
-    part("RightArm", 2.5, 7.0, 2.5, x + 4.0, groundY + 10.7, z, shirt)
-    part("Head", 3.8, 3.8, 3.8, x, groundY + 16.1, z, skin)
+    local feetY = groundY + 4
+    local torsoY = groundY + 12.5
+    local headY = groundY + 19
+
+    -- R6 body
+    part("LeftLeg", 3, 8, 2.8, x-1.55, feetY, z, pants)
+    part("RightLeg", 3, 8, 2.8, x+1.55, feetY, z, pants)
+
+    part("Torso", 6, 9, 3.2, x, torsoY, z, shirt)
+
+    part("LeftArm", 2.8, 9, 2.8, x-4.4, torsoY, z, skin)
+    part("RightArm", 2.8, 9, 2.8, x+4.4, torsoY, z, skin)
+
+    part("Head", 4.8, 6, 4.6, x, headY, z, skin)
+
+    -- Fedora
+    part("HatBrim", 6.2, 0.65, 5.8,
+        x, groundY+22.35, z, hatColor, "Cylinder")
+
+    part("HatCrown", 4.1, 2, 3.9,
+        x, groundY+23.55, z, hatColor)
+
+    part("HatRedBand", 4.18, 0.38, 4,
+        x, groundY+22.85, z, bandColor)
+
+    -- Small flag
+    part("FlagPole", 0.16, 2.1, 0.16,
+        x+2.35, groundY+24, z,
+        Color3.fromRGB(35,35,35))
+
+    part("Flag", 1.05, 0.68, 0.12,
+        x+2.85, groundY+24.55, z,
+        Color3.fromRGB(210,65,35))
+
+    -- Chest designs
+    if emblemMode == "SMILE" then
+        part("WhiteChestPanel", 4.4, 4.2, 0.14,
+            x, torsoY+0.15, z-1.72,
+            Color3.fromRGB(235,235,225))
+
+        part("YellowFace", 3.35, 3.35, 0.18,
+            x, torsoY+0.15, z-1.84,
+            Color3.fromRGB(245,215,35), "Cylinder")
+
+        part("LeftEye", 0.42, 0.55, 0.12,
+            x-0.72, torsoY+0.72, z-1.96,
+            Color3.fromRGB(25,25,25))
+
+        part("RightEye", 0.42, 0.55, 0.12,
+            x+0.72, torsoY+0.72, z-1.96,
+            Color3.fromRGB(25,25,25))
+
+        part("Mouth", 1.35, 0.48, 0.12,
+            x, torsoY-0.65, z-1.98,
+            Color3.fromRGB(30,30,30))
+
+    elseif emblemMode == "UN" then
+        part("UNChestPanel", 3.7, 3.2, 0.12,
+            x, torsoY+0.2, z-1.68,
+            Color3.fromRGB(80,105,150))
+    end
 end
 
--- Entrance spawn is at x=1, z=-94. Put one display on either side.
--- These are static R6-shaped mannequins; F3X SyncAPI alone cannot
--- fetch live Roblox avatar outfits/accessories or create HumanoidDescriptions.
+-- LEFT: UnethicalNetworks730
 buildR6Display(
-    "MEGA_COFFEE_UnethicalNetworks730",
-    spawnPos.X - 10.5, spawnPos.Z,
-    Color3.fromRGB(255, 204, 153),
-    Color3.fromRGB(35, 35, 40),
-    Color3.fromRGB(25, 25, 30)
-)
-buildR6Display(
-    "MEGA_COFFEE_1x1x1x1x1x1x1x1x1gof",
-    spawnPos.X + 10.5, spawnPos.Z,
-    Color3.fromRGB(220, 220, 220),
-    Color3.fromRGB(170, 25, 25),
-    Color3.fromRGB(30, 30, 35)
+    "Statue_UnethicalNetworks730",
+    spawnPos.X-10.5,
+    spawnPos.Z,
+    Color3.fromRGB(12,12,15),
+    Color3.fromRGB(12,12,15),
+    Color3.fromRGB(12,12,15),
+    Color3.fromRGB(42,29,25),
+    Color3.fromRGB(135,25,35),
+    "SMILE"
 )
 
--- Welcome sign frame/panel between the statues.
--- The F3X SyncAPI used by the supplied source has no TextLabel/SurfaceGui
--- operation, so this creates the physical sign board only; visible lettering
--- needs a replicated text/decal asset or a server-side GUI implementation.
-local boardCenter = Vector3.new(spawnPos.X, spawnPos.Y + 8.0, spawnPos.Z - 2.5)
-addStaticPart(
-    "MEGA_COFFEE_WELCOME_SIGN_PANEL",
-    Vector3.new(12.5, 5.0, 0.65),
-    CFrame.new(boardCenter),
-    Color3.fromRGB(28, 23, 20),
-    Enum.Material.Wood
+-- RIGHT: 1x1x1x1x1x1x1x1x1gof
+buildR6Display(
+    "Statue_1x1x1x1x1x1x1x1x1gof",
+    spawnPos.X+10.5,
+    spawnPos.Z,
+    Color3.fromRGB(0,210,215),
+    Color3.fromRGB(125,91,65),
+    Color3.fromRGB(0,105,170),
+    Color3.fromRGB(42,29,25),
+    Color3.fromRGB(135,25,35),
+    "UN"
 )
 addStaticPart(
     "MEGA_COFFEE_WELCOME_SIGN_TRIM_TOP",
