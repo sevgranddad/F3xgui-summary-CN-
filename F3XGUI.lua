@@ -4185,14 +4185,6 @@ if skyPart then
     SetAnchor(true, skyPart)
 end
 
-
--- ============================================================
--- MEGA COFFEE CUSTOM ENTRANCE ADD-ON
--- Original M4zel0rds café geometry/decor above is preserved.
--- Adds two static, six-part R6-proportioned display mannequins
--- and a welcome sign panel beside the original SpawnLocation.
--- ============================================================
-
 local function addStaticPart(name, size, cf, color, material)
     local p = CreatePart("Normal", cf, workspace)
     if not p then
@@ -4328,21 +4320,6 @@ buildR6Display(
     Color3.fromRGB(135,25,35),
     "UN"
 )
-addStaticPart(
-    "MEGA_COFFEE_WELCOME_SIGN_TRIM_TOP",
-    Vector3.new(13.0, 0.22, 0.8),
-    CFrame.new(spawnPos.X, boardCenter.Y + 2.55, spawnPos.Z - 2.5),
-    Color3.fromRGB(218, 164, 92),
-    Enum.Material.Metal
-)
-addStaticPart(
-    "MEGA_COFFEE_WELCOME_SIGN_TRIM_BOTTOM",
-    Vector3.new(13.0, 0.22, 0.8),
-    CFrame.new(spawnPos.X, boardCenter.Y - 2.55, spawnPos.Z - 2.5),
-    Color3.fromRGB(218, 164, 92),
-    Enum.Material.Metal
-)
-
 -- Flush all original and added F3X changes.
 FlushDecor()
 
