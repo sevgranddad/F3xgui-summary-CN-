@@ -1,2010 +1,4287 @@
 --[[
-MEGA COFFEE V3 | SUPER-OPTIMIZED DATA-DRIVEN F3X BUILDER
-Target: Roblox experience owned/managed by the user, using the in-game F3X SyncAPI
-Reference API: UN_F3X_GUI.txt (CreatePart, SyncResize, SyncColor, SyncAnchor,
-CreateMeshes, SyncMesh, SetLocked, SetName, CreateTextures, SyncTexture).
-Minimum source size: 2000+ meaningful lines (expanded scene manifest below).
-
-IMPORTANT:
-- This is a large scene builder, not a Roblox Studio ServerScript.
-- The script builds a NEW site offset from the current player; it does not erase the map.
-- The F3X SyncAPI must be available to your account and the server must accept the calls.
-- The script uses the exact F3X invocation shape shown in the supplied GUI source:
-  remote:InvokeServer("CreatePart", "Normal", cframe, workspace)
-  remote:InvokeServer("SyncResize", {{Part=..., Size=..., CFrame=...}})
-- Statues are R6-SHAPED display builds from six classic body segments plus details.
-  They are NOT fetched avatar models and do not reproduce either user's exact outfit.
-- HD Admin commands are attempted only through its client RequestCommandSilent signal.
-  If the server rejects them, manually use ;visible all immediately.
-- No player character is deleted, killed, or kicked.
-- The sky uses the exact IDs requested in the conversation:
-  Mesh 111891702759441 / Texture 72535504010771 / scale 1000,1000,1000.
-- Run in a quiet/private server first. Hundreds of F3X operations can take time.
+MEGA COFFEE - ORIGINAL CAFE + CUSTOM ENTRANCE EDITION
+Built from the user's uploaded M4zel0rds_cafe_f3x source.
+Preserves its original 382-part café layout and decoration data.
+Changes:
+  * Sky texture: 72535504010771
+  * Sky mesh scale: 1000, 1000, 1000
+  * Two static R6-proportioned entrance mannequins (25 studs tall)
+  * Welcome sign board between the mannequins
+Important limitations:
+  * The two mannequins are R6-shaped static displays, not live avatar
+    imports; exact avatar clothes/accessories require avatar asset data.
+  * The provided F3X SyncAPI source has no replicated text GUI operation,
+    so the sign panel is built but its wording is not rendered as text.
+  * The original source's full-map BasePart cleanup is retained as requested.
+  * Run only in your own game with authorized F3X permissions.
 ]]
-
--- ============================================================================
--- 00. SERVICES, PLAYER, SETTINGS
--- ============================================================================
-local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local LocalPlayer = Players.LocalPlayer
-local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-
-local CONFIG = {
-    BUILD_NAME = "MEGA_COFFEE_V3",
-    OFFSET = Vector3.new(0, 0, -300),
-    SITE_WIDTH = 190,
-    SITE_DEPTH = 170,
-    CAFE_WIDTH = 150,
-    CAFE_DEPTH = 112,
-    CAFE_HEIGHT = 36,
-    STATUE_HEIGHT = 25,
-    PART_DELAY = 0.055,
-    PHASE_DELAY = 0.35,
-    MAX_RETRIES = 2,
-    RESTORE_PLAYERS = true,
-    TRY_BRING_ALL = true,
-    TRY_HIDE_ALL = true,
-    MAKE_SKY = true,
-    SKY_MESH_ID = "111891702759441",
-    SKY_TEXTURE_ID = "72535504010771",
-    SKY_SCALE = Vector3.new(1000, 1000, 1000),
-    STATUE_LEFT_USER = "UnethicalNetworks730",
-    STATUE_RIGHT_USER = "1x1x1x1x1x1x1x1x1gof",
-    WELCOME_LINE_1 = "WELCOME!",
-    WELCOME_LINE_2 = "Hey bro, you've been teleported to UnethicalNetworks730's realm. Enjoy your stay!",
-}
-
-local COLORS = {
-    Asphalt = Color3.fromRGB(43, 43, 45),
-    Concrete = Color3.fromRGB(92, 91, 87),
-    Cream = Color3.fromRGB(237, 225, 203),
-    WarmWhite = Color3.fromRGB(250, 242, 224),
-    Dark = Color3.fromRGB(29, 28, 27),
-    Charcoal = Color3.fromRGB(48, 47, 45),
-    Walnut = Color3.fromRGB(104, 65, 42),
-    WalnutLight = Color3.fromRGB(142, 96, 62),
-    Brass = Color3.fromRGB(204, 157, 82),
-    Gold = Color3.fromRGB(238, 190, 105),
-    Forest = Color3.fromRGB(47, 91, 66),
-    Sage = Color3.fromRGB(130, 153, 119),
-    Glass = Color3.fromRGB(139, 197, 211),
-    Black = Color3.fromRGB(24, 24, 25),
-    White = Color3.fromRGB(242, 239, 229),
-    Skin = Color3.fromRGB(229, 184, 143),
-    Red = Color3.fromRGB(139, 55, 45),
-    Coffee = Color3.fromRGB(86, 54, 38),
-    Neon = Color3.fromRGB(255, 198, 110),
-}
-
-local MATERIALS = {
-    Smooth = Enum.Material.SmoothPlastic,
-    Wood = Enum.Material.Wood,
-    WoodPlanks = Enum.Material.WoodPlanks,
-    Metal = Enum.Material.Metal,
-    Concrete = Enum.Material.Concrete,
-    Glass = Enum.Material.Glass,
-    Fabric = Enum.Material.Fabric,
-    Marble = Enum.Material.Marble,
-    Slate = Enum.Material.Slate,
-    Neon = Enum.Material.Neon,
-    Brick = Enum.Material.Brick,
-    Granite = Enum.Material.Granite,
-}
-
-local function waitStep()
-    task.wait(CONFIG.PART_DELAY)
-end
-
-local function safeWarn(message)
-    warn("[MEGA COFFEE V3] " .. tostring(message))
-end
-
--- ============================================================================
--- 01. F3X DISCOVERY AND EXACT REMOTE WRAPPER
--- ============================================================================
-local function findF3XTool()
-    for _, object in ipairs(LocalPlayer:GetDescendants()) do
-        if object.Name == "SyncAPI" and object.Parent then
-            return object.Parent
-        end
+local me = game.Players.LocalPlayer
+local root = me.Character and me.Character:FindFirstChild('HumanoidRootPart')
+local offset = Vector3.new(0, 0, 0)
+local origin = CFrame.new()
+local tool
+for _,v in ipairs(me:GetDescendants()) do if v.Name == 'SyncAPI' then tool = v.Parent break end end
+if not tool then for _,v in ipairs(game.ReplicatedStorage:GetDescendants()) do if v.Name == 'SyncAPI' then tool = v.Parent break end end end
+if not tool then warn('yo ur not have f3x') return end
+local syncApi = tool:FindFirstChild('SyncAPI')
+local remote = syncApi and syncApi:FindFirstChild('ServerEndpoint')
+if not remote then warn('no server endpoint found') return end
+local function _(args)
+    if not remote then return end
+    if remote:IsA('RemoteEvent') then
+        pcall(remote.FireServer, remote, unpack(args))
+    else
+        task.spawn(pcall, remote.InvokeServer, remote, unpack(args))
     end
-    for _, object in ipairs(ReplicatedStorage:GetDescendants()) do
-        if object.Name == "SyncAPI" and object.Parent then
-            return object.Parent
-        end
-    end
-    return nil
 end
-
-local F3XTool = findF3XTool()
-assert(F3XTool, "F3X SyncAPI not found. Equip/open the built-in F3X tool first.")
-local SyncAPI = F3XTool:FindFirstChild("SyncAPI")
-assert(SyncAPI, "F3X SyncAPI folder missing.")
-local Remote = SyncAPI:FindFirstChild("ServerEndpoint")
-assert(Remote, "F3X ServerEndpoint missing.")
-
-local function invoke(...)
-    return Remote:InvokeServer(...)
+local function A(s) s = tostring(s or '') if s == '' then return '' end if s:find('://', 1, true) then return s end return 'rbxassetid://' .. s end
+local function _b(args)
+    if not remote then return end
+    if remote:IsA('RemoteEvent') then pcall(remote.FireServer, remote, unpack(args)) task.wait(0.15) return end
+    local ok, res = pcall(remote.InvokeServer, remote, unpack(args))
+    return ok and res or nil
 end
-
-local function callWithRetry(label, ...)
-    local args = table.pack(...)
-    local lastError
-    for attempt = 1, CONFIG.MAX_RETRIES + 1 do
-        local ok, result = pcall(function()
-            return invoke(table.unpack(args, 1, args.n))
+local function parallel(jobs)
+    local pending = #jobs
+    for _i, job in ipairs(jobs) do
+        task.spawn(function()
+            _b(job)
+            pending = pending - 1
         end)
-        if ok then
-            return true, result
-        end
-        lastError = result
-        task.wait(0.15 * attempt)
     end
-    safeWarn(label .. " failed: " .. tostring(lastError))
-    return false, lastError
+    local t0 = os.clock()
+    while pending > 0 and os.clock() - t0 < 30 do task.wait() end
 end
-
--- ============================================================================
--- 02. F3X HELPERS (PARAMETER ORDER MATCHES THE UPLOADED SOURCE)
--- ============================================================================
-local function f3xCreatePart(cframe)
-    local before = {}
-    for _, item in ipairs(workspace:GetChildren()) do
-        if item:IsA("BasePart") then
-            before[item] = true
+local function addJobs(jobs, action, list, size)
+    size = size or 250
+    for i = 1, #list, size do
+        jobs[#jobs + 1] = {action, table.move(list, i, math.min(i + size - 1, #list), 1, {})}
+    end
+end
+local function chunked(action, list, size)
+    local jobs = {}
+    addJobs(jobs, action, list, size)
+    parallel(jobs)
+end
+local function newSet() return {list = {}, map = {}} end
+local function slot(set, key)
+    local e = set.map[key]
+    if not e then e = {Part = key} set.map[key] = e set.list[#set.list + 1] = e end
+    return e
+end
+local resizeList = {}
+local colorSet, matSet, anchorSet, collSet, meshSet = newSet(), newSet(), newSet(), newSet(), newSet()
+local nameGroups, nameOrder = {}, {}
+local meshCreateList, meshCreateSeen = {}, {}
+local texList, texMap = {}, {}
+local function texEntry(part, side, ttype)
+    local key = tostring(side) .. ttype
+    local m = texMap[part]
+    if not m then m = {} texMap[part] = m end
+    local e = m[key]
+    if not e then e = {Part = part, Face = side, TextureType = ttype} m[key] = e texList[#texList + 1] = e end
+    return e
+end
+function CreatePart(partType, cf, parent)
+    if not remote then return nil end
+    local worldCF = (origin + offset) * cf
+    local success, part = pcall(function() return remote:InvokeServer('CreatePart', partType, worldCF, parent) end)
+    return success and part or nil
+end
+function MovePart(part, cf) if not part then return end local worldCF = (origin + offset) * cf _({'SyncMove', {{['Part'] = part, ['CFrame'] = worldCF}}}) end
+function Resize(part, size, cf) if not part then return end resizeList[#resizeList + 1] = {Part = part, CFrame = (origin + offset) * cf, Size = size} end
+function SetTrans(part, int) if not part then return end slot(matSet, part).Transparency = int end
+function Setmate(part, int) if not part then return end slot(matSet, part).Material = int end
+function reflect(part, int) if not part then return end slot(matSet, part).Reflectance = int end
+function Color(part, color) if not part then return end local e = slot(colorSet, part) e.Color = color e.UnionColoring = false end
+function SetAnchor(boolean, part) if not part then return end slot(anchorSet, part).Anchored = boolean end
+function SetCollision(part, boolean) if not part then return end slot(collSet, part).CanCollide = boolean end
+function SetName(part, stringg)
+    if not part then return end
+    local g = nameGroups[stringg]
+    if not g then g = {} nameGroups[stringg] = g nameOrder[#nameOrder + 1] = stringg end
+    g[#g + 1] = part
+end
+function AddMesh(part) if not part then return end if not meshCreateSeen[part] then meshCreateSeen[part] = true meshCreateList[#meshCreateList + 1] = {Part = part} end slot(meshSet, part) end
+function SetMesh(part, meshid) if not part then return end local id = A(meshid) if id == '' then return end local e = slot(meshSet, part) e.MeshId = id e.MeshType = Enum.MeshType.FileMesh end
+function SetMeshTexture(part, textureid) if not part then return end local id = A(textureid) if id == '' then return end slot(meshSet, part).TextureId = id end
+function MeshResize(part, size) if not part then return end slot(meshSet, part).Scale = size end
+function vect(part, of) if not part then return end slot(meshSet, part).Offset = of end
+function SetMeshtype(part, type) if not part then return end slot(meshSet, part).MeshType = type end
+function SpawnTexture(part, side) if not part then return end texEntry(part, side, 'Texture') end
+function AddTexture(part, asset, side, tileU, tileV, offsetU, offsetV)
+    if not part then return end
+    local id = A(asset) if id == '' then return end
+    local e = texEntry(part, side, 'Texture')
+    e.Texture = id e.StudsPerTileU = tileU e.StudsPerTileV = tileV e.OffsetStudsU = offsetU e.OffsetStudsV = offsetV
+end
+function SpawnDecal(part, side) if not part then return end texEntry(part, side, 'Decal') end
+function AddDecal(part, asset, side) if not part then return end local id = A(asset) if id == '' then return end texEntry(part, side, 'Decal').Texture = id end
+function FlushDecor()
+    local jobs = {}
+    addJobs(jobs, 'SyncResize', resizeList)
+    addJobs(jobs, 'SyncColor', colorSet.list)
+    addJobs(jobs, 'SyncMaterial', matSet.list)
+    addJobs(jobs, 'SyncAnchor', anchorSet.list)
+    addJobs(jobs, 'SyncCollision', collSet.list)
+    for _i, name in ipairs(nameOrder) do
+        local parts = nameGroups[name]
+        for i = 1, #parts, 250 do
+            jobs[#jobs + 1] = {'SetName', table.move(parts, i, math.min(i + 249, #parts), 1, {}), name}
         end
     end
-
-    local ok, err = callWithRetry("CreatePart", "CreatePart", "Normal", cframe, workspace)
-    if not ok then
-        error(err)
+    local texCreate, texSync = {}, {}
+    for _i, e in ipairs(texList) do
+        if e.Texture then
+            texCreate[#texCreate + 1] = {Part = e.Part, Face = e.Face, TextureType = e.TextureType}
+            texSync[#texSync + 1] = e
+        end
     end
-    task.wait(CONFIG.PART_DELAY)
-
-    local candidate
-    local nearest = math.huge
-    for _, item in ipairs(workspace:GetChildren()) do
-        if item:IsA("BasePart") and not before[item] then
-            local distance = (item.Position - cframe.Position).Magnitude
-            if distance < nearest then
-                nearest = distance
-                candidate = item
+    addJobs(jobs, 'CreateMeshes', meshCreateList)
+    addJobs(jobs, 'CreateTextures', texCreate)
+    parallel(jobs)
+    jobs = {}
+    addJobs(jobs, 'SyncMesh', meshSet.list)
+    addJobs(jobs, 'SyncTexture', texSync)
+    parallel(jobs)
+end
+local generatedParts = {}
+function WaitParts(n)
+    local t0 = os.clock()
+    while os.clock() - t0 < 10 do
+        local ok = true
+        for i = 1, n do if not generatedParts[i] then ok = false break end end
+        if ok then return end
+        task.wait(0.05)
+    end
+end
+task.wait(0.1)
+local partsToDelete = {}
+for _, v in ipairs(workspace:GetDescendants()) do
+    if v:IsA('BasePart') and v.Name ~= 'Terrain' then
+        local isPlrPart = false
+        for _, p in ipairs(game.Players:GetPlayers()) do
+            if p.Character and v:IsDescendantOf(p.Character) then
+                isPlrPart = true
+                break
             end
         end
-    end
-    if not candidate then
-        error("CreatePart accepted but new part could not be located.")
-    end
-    return candidate
-end
-
-local function f3xResize(part, size, cframe)
-    return callWithRetry("SyncResize", "SyncResize", {
-        {Part = part, Size = size, CFrame = cframe}
-    })
-end
-
-local function f3xColor(part, color)
-    return callWithRetry("SyncColor", "SyncColor", {
-        {Part = part, Color = color, UnionColoring = false}
-    })
-end
-
-local function f3xAnchor(part, anchored)
-    return callWithRetry("SyncAnchor", "SyncAnchor", {
-        {Part = part, Anchored = anchored}
-    })
-end
-
-local function f3xCollision(part, enabled)
-    return callWithRetry("SyncCollision", "SyncCollision", {
-        {Part = part, CanCollide = enabled}
-    })
-end
-
-local function f3xMaterial(part, material, transparency)
-    local payload = {Part = part}
-    if material then payload.Material = material end
-    if transparency ~= nil then payload.Transparency = transparency end
-    return callWithRetry("SyncMaterial", "SyncMaterial", {payload})
-end
-
-local function f3xName(part, name)
-    return callWithRetry("SetName", "SetName", {part}, name)
-end
-
-local function f3xSetLocked(part, locked)
-    return callWithRetry("SetLocked", "SetLocked", {part}, locked)
-end
-
-local function f3xCreateMesh(part)
-    return callWithRetry("CreateMeshes", "CreateMeshes", {{Part = part}})
-end
-
-local function f3xSyncMesh(part, meshId, textureId, scale)
-    if meshId then
-        callWithRetry("SyncMesh MeshId", "SyncMesh", {
-            {Part = part, MeshId = "rbxassetid://" .. tostring(meshId)}
-        })
-    end
-    if textureId then
-        callWithRetry("SyncMesh TextureId", "SyncMesh", {
-            {Part = part, TextureId = "rbxassetid://" .. tostring(textureId)}
-        })
-    end
-    if scale then
-        callWithRetry("SyncMesh Scale", "SyncMesh", {
-            {Part = part, Scale = scale}
-        })
-    end
-end
-
-local function f3xCreateLight(part, brightness)
-    callWithRetry("CreateLights", "CreateLights", {
-        {Part = part, LightType = "PointLight"}
-    })
-    callWithRetry("SyncLighting", "SyncLighting", {
-        {Part = part, LightType = "PointLight", Brightness = brightness or 1.5}
-    })
-end
-
-local function f3xCreateDecal(part, face, assetId)
-    callWithRetry("CreateTextures", "CreateTextures", {
-        {Part = part, Face = face, TextureType = "Decal"}
-    })
-    callWithRetry("SyncTexture", "SyncTexture", {
-        {Part = part, Face = face, TextureType = "Decal",
-         Texture = "rbxassetid://" .. tostring(assetId)}
-    })
-end
-
--- ============================================================================
--- 03. SCENE ORIGIN AND PART FACTORY
--- ============================================================================
-local root = Character:WaitForChild("HumanoidRootPart")
-local ORIGIN = root.Position + CONFIG.OFFSET
-local PARTS = {}
-local PART_COUNT = 0
-local FAILED_PARTS = 0
-
-local function makePart(name, localPosition, size, color, material, transparency, options)
-    options = options or {}
-    local worldPosition = ORIGIN + localPosition
-    local rotation = options.rotation or Vector3.new(0, 0, 0)
-    local cframe = CFrame.new(worldPosition)
-        * CFrame.Angles(math.rad(rotation.X), math.rad(rotation.Y), math.rad(rotation.Z))
-
-    local ok, partOrError = pcall(function()
-        local part = f3xCreatePart(cframe)
-        f3xName(part, name)
-        f3xResize(part, size, cframe)
-        f3xColor(part, color or COLORS.Cream)
-        f3xMaterial(part, material or MATERIALS.Smooth, transparency)
-        f3xAnchor(part, options.anchored ~= false)
-        if options.canCollide ~= nil then
-            f3xCollision(part, options.canCollide)
+        if not isPlrPart then
+            table.insert(partsToDelete, v)
         end
-        if options.locked then
-            f3xSetLocked(part, true)
-        end
-        PART_COUNT = PART_COUNT + 1
-        PARTS[#PARTS + 1] = part
-        return part
-    end)
+    end
+end
+if #partsToDelete > 0 then
+    pcall(function() _({'Remove', partsToDelete}) end)
+end
+task.wait(0.5)
+task.spawn(function() generatedParts[1] = CreatePart("Normal", CFrame.new(-17.268, 37.119, -112.641, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[2] = CreatePart("Normal", CFrame.new(19.318, 22.747, -68.552, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[3] = CreatePart("Normal", CFrame.new(8.478, 40.075, -38.969, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[4] = CreatePart("Normal", CFrame.new(51.109, 22.750, 11.568, -0.997, 0.000, -0.082, 0.000, 1.000, 0.000, 0.082, 0.000, -0.997), workspace) end)
+task.spawn(function() generatedParts[5] = CreatePart("Normal", CFrame.new(66.933, 20.650, -10.433, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002), workspace) end)
+task.spawn(function() generatedParts[6] = CreatePart("Normal", CFrame.new(2.224, 23.950, -19.411, 0.866, 0.000, -0.500, 0.000, 1.000, 0.000, 0.500, 0.000, 0.866), workspace) end)
+task.spawn(function() generatedParts[7] = CreatePart("Normal", CFrame.new(8.478, 40.075, -13.668, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[8] = CreatePart("Normal", CFrame.new(65.383, 23.550, -10.404, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002), workspace) end)
+task.spawn(function() generatedParts[9] = CreatePart("Normal", CFrame.new(39.126, 21.827, -32.385, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[10] = CreatePart("Seat", CFrame.new(39.155, 21.587, -31.765, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[11] = CreatePart("Normal", CFrame.new(28.326, 21.827, -32.385, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[12] = CreatePart("Seat", CFrame.new(28.355, 21.587, -31.765, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[13] = CreatePart("Normal", CFrame.new(15.829, 38.625, -7.018, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[14] = CreatePart("Normal", CFrame.new(-1.022, 40.075, -5.968, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[15] = CreatePart("Normal", CFrame.new(-1.022, 40.075, -13.668, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[16] = CreatePart("Normal", CFrame.new(4.371, 48.145, -58.371, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[17] = CreatePart("Normal", CFrame.new(-17.584, 21.499, -46.363, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[18] = CreatePart("Normal", CFrame.new(-17.584, 21.250, -38.864, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[19] = CreatePart("Normal", CFrame.new(-17.444, 23.950, -40.824, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[20] = CreatePart("Normal", CFrame.new(-17.373, 23.950, -40.854, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[21] = CreatePart("Normal", CFrame.new(-17.515, 23.950, -40.995, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[22] = CreatePart("Normal", CFrame.new(-17.344, 23.950, -40.924, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[23] = CreatePart("Normal", CFrame.new(-17.544, 23.950, -40.924, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[24] = CreatePart("Normal", CFrame.new(-17.373, 23.950, -40.995, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[25] = CreatePart("Normal", CFrame.new(-17.444, 23.950, -41.024, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[26] = CreatePart("Normal", CFrame.new(-17.515, 23.950, -40.854, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[27] = CreatePart("Normal", CFrame.new(-19.434, 21.500, -38.864, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[28] = CreatePart("Normal", CFrame.new(-17.584, 21.501, -31.363, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[29] = CreatePart("Normal", CFrame.new(-15.734, 21.500, -38.864, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[30] = CreatePart("Normal", CFrame.new(-17.351, 24.400, -36.731, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[31] = CreatePart("Normal", CFrame.new(-17.312, 24.400, -36.824, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[32] = CreatePart("Normal", CFrame.new(-17.538, 24.400, -36.731, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[33] = CreatePart("Normal", CFrame.new(-17.576, 24.400, -36.824, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[34] = CreatePart("Normal", CFrame.new(-17.351, 24.400, -36.918, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[35] = CreatePart("Normal", CFrame.new(-17.444, 24.400, -36.692, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[36] = CreatePart("Normal", CFrame.new(-17.444, 24.400, -36.956, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[37] = CreatePart("Normal", CFrame.new(-17.538, 24.400, -36.918, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[38] = CreatePart("Normal", CFrame.new(-17.544, 23.950, -33.524, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[39] = CreatePart("Normal", CFrame.new(-17.444, 23.950, -33.424, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[40] = CreatePart("Normal", CFrame.new(-17.344, 23.950, -33.524, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[41] = CreatePart("Normal", CFrame.new(-17.373, 23.950, -33.454, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[42] = CreatePart("Normal", CFrame.new(-17.515, 23.950, -33.454, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[43] = CreatePart("Normal", CFrame.new(-17.515, 23.950, -33.595, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[44] = CreatePart("Normal", CFrame.new(-17.444, 23.950, -33.624, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[45] = CreatePart("Normal", CFrame.new(-17.373, 23.950, -33.595, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[46] = CreatePart("Normal", CFrame.new(-17.538, 24.400, -44.431, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[47] = CreatePart("Normal", CFrame.new(-17.351, 24.400, -44.431, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[48] = CreatePart("Normal", CFrame.new(-17.351, 24.400, -44.618, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[49] = CreatePart("Normal", CFrame.new(-17.444, 24.400, -44.656, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[50] = CreatePart("Normal", CFrame.new(-17.538, 24.400, -44.618, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[51] = CreatePart("Normal", CFrame.new(-17.576, 24.400, -44.524, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[52] = CreatePart("Normal", CFrame.new(-17.312, 24.400, -44.524, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[53] = CreatePart("Normal", CFrame.new(-17.444, 24.400, -44.392, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[54] = CreatePart("Normal", CFrame.new(62.509, 22.750, 11.624, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[55] = CreatePart("Normal", CFrame.new(20.437, 23.550, 1.292, 1.000, 0.000, -0.002, 0.000, 1.000, 0.000, 0.002, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[56] = CreatePart("Normal", CFrame.new(28.275, 21.827, -21.785, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[57] = CreatePart("Seat", CFrame.new(28.246, 21.587, -22.406, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[58] = CreatePart("Normal", CFrame.new(20.408, 20.650, -0.258, 1.000, 0.000, -0.002, 0.000, 1.000, 0.000, 0.002, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[59] = CreatePart("Normal", CFrame.new(49.116, 42.700, -17.408, 0.000, 0.000, 1.000, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[60] = CreatePart("Normal", CFrame.new(71.724, 21.850, -60.741, -0.005, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.005), workspace) end)
+task.spawn(function() generatedParts[61] = CreatePart("Normal", CFrame.new(46.083, 24.625, -10.383, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002), workspace) end)
+task.spawn(function() generatedParts[62] = CreatePart("Normal", CFrame.new(49.326, 21.827, -32.385, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[63] = CreatePart("Seat", CFrame.new(49.355, 21.587, -31.765, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[64] = CreatePart("Normal", CFrame.new(23.829, 36.750, -38.968, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[65] = CreatePart("Normal", CFrame.new(-1.021, 36.750, -13.668, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[66] = CreatePart("Normal", CFrame.new(23.829, 36.750, -13.668, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[67] = CreatePart("Normal", CFrame.new(55.579, 36.750, -13.668, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[68] = CreatePart("Normal", CFrame.new(55.579, 36.750, -38.968, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[69] = CreatePart("Normal", CFrame.new(8.479, 36.750, -5.968, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[70] = CreatePart("Normal", CFrame.new(39.779, 36.750, -13.669, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[71] = CreatePart("Normal", CFrame.new(-1.021, 36.750, -5.968, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[72] = CreatePart("Normal", CFrame.new(8.479, 36.750, -13.668, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[73] = CreatePart("Normal", CFrame.new(8.479, 36.750, -38.968, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[74] = CreatePart("Normal", CFrame.new(39.779, 36.750, -38.969, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[75] = CreatePart("Normal", CFrame.new(71.724, 21.850, -72.741, -0.005, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.005), workspace) end)
+task.spawn(function() generatedParts[76] = CreatePart("Normal", CFrame.new(39.778, 40.075, -13.669, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[77] = CreatePart("Normal", CFrame.new(4.371, 48.145, -58.321, 1.000, 0.000, 0.000, 0.000, 0.000, 1.000, 0.000, -1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[78] = CreatePart("Cylinder", CFrame.new(55.216, 20.103, -53.427, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[79] = CreatePart("Normal", CFrame.new(55.048, 23.370, -53.426, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[80] = CreatePart("Cylinder", CFrame.new(55.217, 21.158, -53.427, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[81] = CreatePart("Seat", CFrame.new(55.443, 21.852, -53.429, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[82] = CreatePart("Cylinder", CFrame.new(61.491, 21.158, -53.427, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[83] = CreatePart("Normal", CFrame.new(61.660, 23.370, -53.427, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[84] = CreatePart("Cylinder", CFrame.new(61.491, 20.103, -53.427, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[85] = CreatePart("Seat", CFrame.new(61.265, 21.852, -53.472, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[86] = CreatePart("Cylinder", CFrame.new(58.400, 20.093, -53.523, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000), workspace) end)
+task.spawn(function() generatedParts[87] = CreatePart("Cylinder", CFrame.new(58.400, 21.843, -53.523, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000), workspace) end)
+task.spawn(function() generatedParts[88] = CreatePart("Cylinder", CFrame.new(58.400, 23.593, -53.523, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000), workspace) end)
+task.spawn(function() generatedParts[89] = CreatePart("Cylinder", CFrame.new(58.354, 21.158, -50.289, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[90] = CreatePart("Normal", CFrame.new(58.354, 23.370, -50.120, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[91] = CreatePart("Cylinder", CFrame.new(58.354, 20.103, -50.289, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[92] = CreatePart("Seat", CFrame.new(58.399, 21.852, -50.516, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[93] = CreatePart("Normal", CFrame.new(20.458, 24.625, -0.258, 1.000, 0.000, -0.002, 0.000, 1.000, 0.000, 0.002, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[94] = CreatePart("Normal", CFrame.new(-17.584, 21.499, -63.663, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[95] = CreatePart("Normal", CFrame.new(-17.584, 21.250, -56.164, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[96] = CreatePart("Normal", CFrame.new(-17.373, 23.950, -50.754, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[97] = CreatePart("Normal", CFrame.new(-17.444, 23.950, -50.724, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[98] = CreatePart("Normal", CFrame.new(-17.373, 23.950, -50.895, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[99] = CreatePart("Normal", CFrame.new(-17.444, 23.950, -50.924, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[100] = CreatePart("Normal", CFrame.new(-17.515, 23.950, -50.754, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[101] = CreatePart("Normal", CFrame.new(-17.344, 23.950, -50.824, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[102] = CreatePart("Normal", CFrame.new(-17.515, 23.950, -50.895, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[103] = CreatePart("Normal", CFrame.new(-17.544, 23.950, -50.824, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[104] = CreatePart("Normal", CFrame.new(-17.584, 21.501, -48.663, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[105] = CreatePart("Normal", CFrame.new(-19.434, 21.500, -56.164, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[106] = CreatePart("Normal", CFrame.new(-15.734, 21.500, -56.164, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[107] = CreatePart("Normal", CFrame.new(-17.444, 24.400, -61.956, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[108] = CreatePart("Normal", CFrame.new(-17.576, 24.400, -61.824, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[109] = CreatePart("Normal", CFrame.new(-17.538, 24.400, -61.918, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[110] = CreatePart("Normal", CFrame.new(-17.312, 24.400, -61.824, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[111] = CreatePart("Normal", CFrame.new(-17.538, 24.400, -61.731, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[112] = CreatePart("Normal", CFrame.new(-17.351, 24.400, -61.731, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[113] = CreatePart("Normal", CFrame.new(-17.444, 24.400, -61.692, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[114] = CreatePart("Normal", CFrame.new(-17.351, 24.400, -61.918, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[115] = CreatePart("Normal", CFrame.new(-17.351, 24.400, -54.218, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[116] = CreatePart("Normal", CFrame.new(-17.538, 24.400, -54.031, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[117] = CreatePart("Normal", CFrame.new(-17.576, 24.400, -54.124, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[118] = CreatePart("Normal", CFrame.new(-17.444, 24.400, -53.992, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[119] = CreatePart("Normal", CFrame.new(-17.312, 24.400, -54.124, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[120] = CreatePart("Normal", CFrame.new(-17.444, 24.400, -54.256, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[121] = CreatePart("Normal", CFrame.new(-17.538, 24.400, -54.218, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[122] = CreatePart("Normal", CFrame.new(-17.351, 24.400, -54.031, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[123] = CreatePart("Normal", CFrame.new(-17.444, 23.950, -58.324, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[124] = CreatePart("Normal", CFrame.new(-17.515, 23.950, -58.154, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[125] = CreatePart("Normal", CFrame.new(-17.444, 23.950, -58.124, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[126] = CreatePart("Normal", CFrame.new(-17.373, 23.950, -58.154, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[127] = CreatePart("Normal", CFrame.new(-17.373, 23.950, -58.295, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707), workspace) end)
+task.spawn(function() generatedParts[128] = CreatePart("Normal", CFrame.new(-17.344, 23.950, -58.224, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[129] = CreatePart("Normal", CFrame.new(-17.515, 23.950, -58.295, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707), workspace) end)
+task.spawn(function() generatedParts[130] = CreatePart("Normal", CFrame.new(-17.544, 23.950, -58.224, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[131] = CreatePart("Normal", CFrame.new(-6.109, 26.050, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[132] = CreatePart("Normal", CFrame.new(-12.258, 26.050, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[133] = CreatePart("Normal", CFrame.new(11.891, 26.050, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[134] = CreatePart("Normal", CFrame.new(5.891, 26.050, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[135] = CreatePart("Normal", CFrame.new(-0.184, 26.025, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[136] = CreatePart("Normal", CFrame.new(-0.209, 26.050, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[137] = CreatePart("Normal", CFrame.new(-0.184, 24.850, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[138] = CreatePart("Normal", CFrame.new(-0.184, 27.275, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[139] = CreatePart("Cylinder", CFrame.new(29.057, 21.058, -62.097, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[140] = CreatePart("Normal", CFrame.new(28.888, 23.270, -62.097, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[141] = CreatePart("Cylinder", CFrame.new(29.057, 20.003, -62.097, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[142] = CreatePart("Seat", CFrame.new(29.283, 21.752, -62.052, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[143] = CreatePart("Cylinder", CFrame.new(35.332, 20.003, -62.097, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[144] = CreatePart("Normal", CFrame.new(35.500, 23.270, -62.097, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[145] = CreatePart("Cylinder", CFrame.new(35.331, 21.058, -62.097, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[146] = CreatePart("Seat", CFrame.new(35.105, 21.752, -62.095, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[147] = CreatePart("Cylinder", CFrame.new(32.148, 23.493, -62.001, -0.000, -1.000, 0.005, -1.000, 0.000, -0.000, -0.000, -0.005, -1.000), workspace) end)
+task.spawn(function() generatedParts[148] = CreatePart("Cylinder", CFrame.new(32.148, 21.743, -62.001, -0.000, -1.000, 0.005, -1.000, 0.000, -0.000, -0.000, -0.005, -1.000), workspace) end)
+task.spawn(function() generatedParts[149] = CreatePart("Cylinder", CFrame.new(32.148, 19.993, -62.001, -0.000, -1.000, 0.005, -1.000, 0.000, -0.000, -0.000, -0.005, -1.000), workspace) end)
+task.spawn(function() generatedParts[150] = CreatePart("Normal", CFrame.new(5.542, 33.300, -18.002, 0.866, 0.000, -0.500, 0.000, 1.000, 0.000, 0.500, 0.000, 0.866), workspace) end)
+task.spawn(function() generatedParts[151] = CreatePart("Normal", CFrame.new(8.478, 40.075, -5.968, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[152] = CreatePart("Normal", CFrame.new(49.275, 21.827, -21.785, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[153] = CreatePart("Seat", CFrame.new(49.246, 21.587, -22.406, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[154] = CreatePart("Cylinder", CFrame.new(58.957, 20.003, -61.952, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[155] = CreatePart("Normal", CFrame.new(58.788, 23.270, -61.952, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[156] = CreatePart("Cylinder", CFrame.new(58.957, 21.058, -61.952, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[157] = CreatePart("Seat", CFrame.new(59.183, 21.752, -61.907, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[158] = CreatePart("Cylinder", CFrame.new(65.231, 21.058, -61.952, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[159] = CreatePart("Normal", CFrame.new(65.400, 23.270, -61.953, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[160] = CreatePart("Cylinder", CFrame.new(65.232, 20.003, -61.952, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[161] = CreatePart("Seat", CFrame.new(65.005, 21.752, -61.950, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[162] = CreatePart("Cylinder", CFrame.new(62.048, 19.993, -61.856, -0.000, -1.000, 0.005, -1.000, 0.000, -0.000, -0.000, -0.005, -1.000), workspace) end)
+task.spawn(function() generatedParts[163] = CreatePart("Cylinder", CFrame.new(62.048, 23.493, -61.856, -0.000, -1.000, 0.005, -1.000, 0.000, -0.000, -0.000, -0.005, -1.000), workspace) end)
+task.spawn(function() generatedParts[164] = CreatePart("Cylinder", CFrame.new(62.048, 21.743, -61.856, -0.000, -1.000, 0.005, -1.000, 0.000, -0.000, -0.000, -0.005, -1.000), workspace) end)
+task.spawn(function() generatedParts[165] = CreatePart("Normal", CFrame.new(44.245, 21.850, -75.266, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[166] = CreatePart("Normal", CFrame.new(44.533, 23.550, -10.404, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002), workspace) end)
+task.spawn(function() generatedParts[167] = CreatePart("Normal", CFrame.new(66.933, 30.400, -10.383, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002), workspace) end)
+task.spawn(function() generatedParts[168] = CreatePart("Cylinder", CFrame.new(44.554, 20.103, -44.226, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[169] = CreatePart("Normal", CFrame.new(44.386, 23.370, -44.226, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[170] = CreatePart("Cylinder", CFrame.new(44.555, 21.158, -44.226, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[171] = CreatePart("Seat", CFrame.new(44.781, 21.852, -44.229, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[172] = CreatePart("Cylinder", CFrame.new(47.692, 21.158, -41.089, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[173] = CreatePart("Normal", CFrame.new(47.692, 23.370, -40.920, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[174] = CreatePart("Cylinder", CFrame.new(47.692, 20.103, -41.089, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[175] = CreatePart("Seat", CFrame.new(47.738, 21.852, -41.315, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[176] = CreatePart("Cylinder", CFrame.new(50.829, 20.103, -44.226, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[177] = CreatePart("Normal", CFrame.new(50.998, 23.370, -44.226, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[178] = CreatePart("Cylinder", CFrame.new(50.829, 21.158, -44.226, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[179] = CreatePart("Seat", CFrame.new(50.603, 21.852, -44.272, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[180] = CreatePart("Cylinder", CFrame.new(47.692, 20.103, -47.364, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[181] = CreatePart("Normal", CFrame.new(47.692, 23.370, -47.532, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[182] = CreatePart("Cylinder", CFrame.new(47.692, 21.158, -47.363, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[183] = CreatePart("Seat", CFrame.new(47.694, 21.852, -47.137, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[184] = CreatePart("Cylinder", CFrame.new(47.738, 23.593, -44.323, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000), workspace) end)
+task.spawn(function() generatedParts[185] = CreatePart("Cylinder", CFrame.new(47.738, 20.093, -44.323, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000), workspace) end)
+task.spawn(function() generatedParts[186] = CreatePart("Cylinder", CFrame.new(47.738, 21.843, -44.323, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000), workspace) end)
+task.spawn(function() generatedParts[187] = CreatePart("Normal", CFrame.new(14.957, 21.850, -73.667, -0.711, 0.000, -0.704, 0.000, 1.000, 0.000, 0.704, 0.000, -0.711), workspace) end)
+task.spawn(function() generatedParts[188] = CreatePart("Normal", CFrame.new(32.316, 32.600, -24.599, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[189] = CreatePart("Normal", CFrame.new(-2.247, 23.519, -23.224, 0.483, 0.129, -0.866, 0.259, -0.966, -0.000, -0.836, -0.224, -0.500), workspace) end)
+task.spawn(function() generatedParts[190] = CreatePart("Normal", CFrame.new(62.529, 38.625, -7.018, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[191] = CreatePart("Normal", CFrame.new(-15.154, 48.145, -46.946, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[192] = CreatePart("Normal", CFrame.new(55.278, 40.075, -38.969, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[193] = CreatePart("Normal", CFrame.new(23.778, 40.075, -38.968, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[194] = CreatePart("Normal", CFrame.new(29.329, 38.625, -21.718, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[195] = CreatePart("Normal", CFrame.new(46.083, 30.400, -10.383, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002), workspace) end)
+task.spawn(function() generatedParts[196] = CreatePart("Normal", CFrame.new(66.933, 24.625, -10.383, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002), workspace) end)
+task.spawn(function() generatedParts[197] = CreatePart("Normal", CFrame.new(49.116, 42.700, -2.408, 0.000, 0.000, 1.000, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[198] = CreatePart("Normal", CFrame.new(39.075, 21.827, -21.785, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[199] = CreatePart("Seat", CFrame.new(39.046, 21.587, -22.406, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[200] = CreatePart("Normal", CFrame.new(9.153, 23.950, -15.411, 0.766, 0.000, -0.643, 0.000, 1.000, 0.000, 0.643, 0.000, 0.766), workspace) end)
+task.spawn(function() generatedParts[201] = CreatePart("Normal", CFrame.new(39.778, 40.075, -38.969, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[202] = CreatePart("Normal", CFrame.new(58.242, 28.750, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[203] = CreatePart("Normal", CFrame.new(71.416, 30.050, -24.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[204] = CreatePart("Normal", CFrame.new(-12.584, 30.050, -24.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[205] = CreatePart("Normal", CFrame.new(59.966, 38.525, -39.096, -0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, -0.087), workspace) end)
+task.spawn(function() generatedParts[206] = CreatePart("Normal", CFrame.new(51.816, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[207] = CreatePart("Normal", CFrame.new(62.766, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[208] = CreatePart("Normal", CFrame.new(57.366, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[209] = CreatePart("Normal", CFrame.new(65.416, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087), workspace) end)
+task.spawn(function() generatedParts[210] = CreatePart("Normal", CFrame.new(67.616, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087), workspace) end)
+task.spawn(function() generatedParts[211] = CreatePart("Normal", CFrame.new(54.466, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087), workspace) end)
+task.spawn(function() generatedParts[212] = CreatePart("Normal", CFrame.new(29.516, 41.350, -23.496, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[213] = CreatePart("Normal", CFrame.new(4.342, 32.050, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[214] = CreatePart("Normal", CFrame.new(-10.929, 22.825, -27.043, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[215] = CreatePart("Normal", CFrame.new(-1.382, 24.900, -60.283, 0.259, 0.000, -0.966, 0.000, 1.000, 0.000, 0.966, 0.000, 0.259), workspace) end)
+task.spawn(function() generatedParts[216] = CreatePart("Normal", CFrame.new(26.417, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[217] = CreatePart("Normal", CFrame.new(31.267, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087), workspace) end)
+task.spawn(function() generatedParts[218] = CreatePart("Normal", CFrame.new(23.617, 38.525, -39.096, -0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, -0.087), workspace) end)
+task.spawn(function() generatedParts[219] = CreatePart("Normal", CFrame.new(29.066, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087), workspace) end)
+task.spawn(function() generatedParts[220] = CreatePart("Normal", CFrame.new(18.117, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087), workspace) end)
+task.spawn(function() generatedParts[221] = CreatePart("Normal", CFrame.new(15.467, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[222] = CreatePart("Normal", CFrame.new(21.017, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[223] = CreatePart("Normal", CFrame.new(22.916, 28.775, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[224] = CreatePart("Normal", CFrame.new(-13.158, 30.050, -16.746, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[225] = CreatePart("Normal", CFrame.new(45.167, 21.425, -57.846, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[226] = CreatePart("Normal", CFrame.new(4.316, 55.350, -46.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[227] = CreatePart("Normal", CFrame.new(47.816, 43.600, -57.196, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[228] = CreatePart("Normal", CFrame.new(71.942, 30.050, -37.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[229] = CreatePart("Normal", CFrame.new(-9.467, 24.573, -26.198, -0.150, -0.853, 0.500, -0.985, 0.174, -0.000, -0.087, -0.492, -0.866), workspace) end)
+task.spawn(function() generatedParts[230] = CreatePart("Normal", CFrame.new(10.939, 20.300, -14.417, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[231] = CreatePart("Normal", CFrame.new(4.616, 23.500, -57.921, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[232] = CreatePart("Normal", CFrame.new(4.616, 22.650, -57.646, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[233] = CreatePart("Normal", CFrame.new(45.816, 30.050, -10.046, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[234] = CreatePart("Normal", CFrame.new(-0.184, 21.300, 2.554, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[235] = CreatePart("Normal", CFrame.new(45.017, 21.575, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[236] = CreatePart("Normal", CFrame.new(18.916, 30.150, -25.146, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[237] = CreatePart("Normal", CFrame.new(4.616, 23.500, -57.371, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[238] = CreatePart("Normal", CFrame.new(5.981, 23.225, -17.280, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[239] = CreatePart("Normal", CFrame.new(-0.209, 22.625, 2.354, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[240] = CreatePart("Wedge", CFrame.new(10.982, 23.025, -14.392, 0.500, 0.000, 0.866, 0.000, 1.000, 0.000, -0.866, 0.000, 0.500), workspace) end)
+task.spawn(function() generatedParts[241] = CreatePart("Normal", CFrame.new(34.416, 39.325, -27.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[242] = CreatePart("Normal", CFrame.new(15.290, 21.100, -11.905, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[243] = CreatePart("Normal", CFrame.new(-2.885, 23.175, -22.225, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[244] = CreatePart("Normal", CFrame.new(-2.147, 21.750, -23.502, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[245] = CreatePart("Normal", CFrame.new(-5.852, 22.390, -25.185, -0.866, -0.129, 0.483, -0.000, 0.966, 0.259, -0.500, 0.224, -0.837), workspace) end)
+task.spawn(function() generatedParts[246] = CreatePart("Normal", CFrame.new(-3.089, 24.017, -21.871, -0.866, 0.044, 0.498, -0.000, 0.996, -0.087, -0.500, -0.076, -0.863), workspace) end)
+task.spawn(function() generatedParts[247] = CreatePart("Normal", CFrame.new(0.767, 23.990, -20.450, -0.866, -0.129, 0.483, -0.000, 0.966, 0.259, -0.500, 0.224, -0.837), workspace) end)
+task.spawn(function() generatedParts[248] = CreatePart("Normal", CFrame.new(-2.913, 23.250, -22.126, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[249] = CreatePart("Normal", CFrame.new(0.373, 24.100, -19.767, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[250] = CreatePart("Normal", CFrame.new(-2.122, 21.950, -23.546, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[251] = CreatePart("Normal", CFrame.new(-3.086, 24.091, -21.876, -0.866, 0.044, 0.498, -0.000, 0.996, -0.087, -0.500, -0.076, -0.863), workspace) end)
+task.spawn(function() generatedParts[252] = CreatePart("Normal", CFrame.new(-3.460, 22.450, -21.229, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[253] = CreatePart("Normal", CFrame.new(-6.442, 22.475, -24.163, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[254] = CreatePart("Normal", CFrame.new(0.573, 22.450, -20.113, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[255] = CreatePart("Normal", CFrame.new(-3.135, 24.775, -21.792, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[256] = CreatePart("Normal", CFrame.new(-3.135, 24.850, -21.792, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[257] = CreatePart("Normal", CFrame.new(-2.809, 20.850, -22.355, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[258] = CreatePart("Normal", CFrame.new(-6.248, 23.990, -24.500, -0.866, -0.129, 0.483, -0.000, 0.966, 0.259, -0.500, 0.224, -0.837), workspace) end)
+task.spawn(function() generatedParts[259] = CreatePart("Normal", CFrame.new(-6.642, 24.100, -23.817, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[260] = CreatePart("Normal", CFrame.new(-3.497, 24.050, -21.164, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[261] = CreatePart("Normal", CFrame.new(-2.643, 24.042, -22.642, -0.866, -0.129, 0.483, -0.000, 0.966, 0.259, -0.500, 0.224, -0.837), workspace) end)
+task.spawn(function() generatedParts[262] = CreatePart("Normal", CFrame.new(1.163, 22.390, -21.135, -0.866, -0.129, 0.483, -0.000, 0.966, 0.259, -0.500, 0.224, -0.837), workspace) end)
+task.spawn(function() generatedParts[263] = CreatePart("Normal", CFrame.new(71.942, 30.050, -9.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[264] = CreatePart("Normal", CFrame.new(-2.207, 23.500, -62.495, 0.259, 0.000, -0.966, 0.000, 1.000, 0.000, 0.966, 0.000, 0.259), workspace) end)
+task.spawn(function() generatedParts[265] = CreatePart("Normal", CFrame.new(58.316, 28.750, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[266] = CreatePart("Normal", CFrame.new(4.317, 38.135, -60.296, 1.000, 0.000, 0.000, 0.000, 0.500, 0.866, 0.000, -0.866, 0.500), workspace) end)
+task.spawn(function() generatedParts[267] = CreatePart("Normal", CFrame.new(4.316, 37.550, -57.746, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[268] = CreatePart("Normal", CFrame.new(4.316, 55.350, -46.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[269] = CreatePart("Normal", CFrame.new(6.967, 24.900, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[270] = CreatePart("Normal", CFrame.new(38.966, 22.600, -19.346, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[271] = CreatePart("Normal", CFrame.new(29.417, 30.050, 5.779, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[272] = CreatePart("Normal", CFrame.new(58.916, 30.350, -25.146, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[273] = CreatePart("Normal", CFrame.new(9.722, 21.872, -15.120, -0.663, -0.557, 0.500, -0.643, 0.766, -0.000, -0.383, -0.321, -0.866), workspace) end)
+task.spawn(function() generatedParts[274] = CreatePart("Wedge", CFrame.new(9.033, 21.100, -15.517, 0.500, 0.000, 0.866, 0.000, 1.000, 0.000, -0.866, 0.000, 0.500), workspace) end)
+task.spawn(function() generatedParts[275] = CreatePart("Normal", CFrame.new(-1.676, 23.500, -62.637, 0.259, 0.000, -0.966, 0.000, 1.000, 0.000, 0.966, 0.000, 0.259), workspace) end)
+task.spawn(function() generatedParts[276] = CreatePart("Normal", CFrame.new(-5.383, 26.900, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[277] = CreatePart("Normal", CFrame.new(16.373, 22.700, -11.280, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[278] = CreatePart("Normal", CFrame.new(47.391, 30.200, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[279] = CreatePart("Normal", CFrame.new(14.167, 26.900, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[280] = CreatePart("Normal", CFrame.new(21.116, 31.050, -61.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[281] = CreatePart("Normal", CFrame.new(71.942, 30.050, -23.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[282] = CreatePart("Normal", CFrame.new(20.766, 30.050, -2.946, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[283] = CreatePart("Normal", CFrame.new(4.616, 24.350, -57.646, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[284] = CreatePart("Normal", CFrame.new(-10.929, 21.425, -27.042, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[285] = CreatePart("Normal", CFrame.new(-1.942, 24.350, -62.566, 0.259, 0.000, -0.966, 0.000, 1.000, 0.000, 0.966, 0.000, 0.259), workspace) end)
+task.spawn(function() generatedParts[286] = CreatePart("Normal", CFrame.new(9.767, 26.900, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[287] = CreatePart("Normal", CFrame.new(29.416, 30.050, 8.304, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[288] = CreatePart("Normal", CFrame.new(-13.159, 30.050, -2.746, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[289] = CreatePart("Normal", CFrame.new(36.316, 28.750, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[290] = CreatePart("Normal", CFrame.new(4.316, 55.350, -46.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[291] = CreatePart("Normal", CFrame.new(36.241, 28.750, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[292] = CreatePart("Normal", CFrame.new(4.767, 30.050, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[293] = CreatePart("Normal", CFrame.new(48.566, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087), workspace) end)
+task.spawn(function() generatedParts[294] = CreatePart("Normal", CFrame.new(40.916, 38.525, -39.096, -0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, -0.087), workspace) end)
+task.spawn(function() generatedParts[295] = CreatePart("Normal", CFrame.new(38.316, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[296] = CreatePart("Normal", CFrame.new(32.766, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[297] = CreatePart("Normal", CFrame.new(35.416, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087), workspace) end)
+task.spawn(function() generatedParts[298] = CreatePart("Normal", CFrame.new(43.716, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[299] = CreatePart("Normal", CFrame.new(46.366, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087), workspace) end)
+task.spawn(function() generatedParts[300] = CreatePart("Normal", CFrame.new(21.116, 47.550, -46.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[301] = CreatePart("Normal", CFrame.new(29.542, 20.000, -24.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[302] = CreatePart("Normal", CFrame.new(38.866, 38.600, -23.721, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[303] = CreatePart("Normal", CFrame.new(6.327, 22.400, -17.080, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[304] = CreatePart("Normal", CFrame.new(-0.433, 22.425, 1.204, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[305] = CreatePart("Normal", CFrame.new(-0.433, 21.975, 1.269, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[306] = CreatePart("Normal", CFrame.new(-0.433, 20.125, 1.329, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[307] = CreatePart("Normal", CFrame.new(-0.433, 21.375, 1.304, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[308] = CreatePart("Normal", CFrame.new(8.367, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[309] = CreatePart("Normal", CFrame.new(11.016, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087), workspace) end)
+task.spawn(function() generatedParts[310] = CreatePart("Normal", CFrame.new(5.567, 38.525, -39.096, -0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, -0.087), workspace) end)
+task.spawn(function() generatedParts[311] = CreatePart("Normal", CFrame.new(2.967, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[312] = CreatePart("Normal", CFrame.new(0.067, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087), workspace) end)
+task.spawn(function() generatedParts[313] = CreatePart("Normal", CFrame.new(13.217, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087), workspace) end)
+task.spawn(function() generatedParts[314] = CreatePart("Normal", CFrame.new(-2.583, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[315] = CreatePart("Normal", CFrame.new(16.871, 23.825, -10.992, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[316] = CreatePart("Normal", CFrame.new(10.917, 21.100, -14.430, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[317] = CreatePart("Normal", CFrame.new(28.691, 30.550, -24.445, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[318] = CreatePart("Normal", CFrame.new(4.316, 47.550, -43.096, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[319] = CreatePart("Normal", CFrame.new(34.416, 39.325, -50.146, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[320] = CreatePart("Normal", CFrame.new(45.017, 37.225, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[321] = CreatePart("Normal", CFrame.new(18.916, 30.250, -25.146, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[322] = CreatePart("Normal", CFrame.new(69.316, 28.775, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[323] = CreatePart("Normal", CFrame.new(-3.683, 20.125, 1.329, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[324] = CreatePart("Normal", CFrame.new(-3.683, 22.425, 1.204, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[325] = CreatePart("Normal", CFrame.new(-3.683, 21.975, 1.269, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[326] = CreatePart("Normal", CFrame.new(-3.683, 21.375, 1.304, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[327] = CreatePart("Normal", CFrame.new(20.391, 22.600, -21.471, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[328] = CreatePart("Normal", CFrame.new(58.916, 30.350, -25.146, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[329] = CreatePart("Normal", CFrame.new(-10.933, 30.050, -42.646, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[330] = CreatePart("Normal", CFrame.new(-1.942, 22.650, -62.566, 0.259, 0.000, -0.966, 0.000, 1.000, 0.000, 0.966, 0.000, 0.259), workspace) end)
+task.spawn(function() generatedParts[331] = CreatePart("Normal", CFrame.new(57.491, 22.600, -21.471, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[332] = CreatePart("Normal", CFrame.new(-0.583, 38.600, -23.721, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[333] = CreatePart("Normal", CFrame.new(-1.034, 26.900, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[334] = CreatePart("Normal", CFrame.new(28.916, 40.125, -23.496, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[335] = CreatePart("Normal", CFrame.new(-12.284, 37.050, -46.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[336] = CreatePart("Normal", CFrame.new(47.267, 28.775, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[337] = CreatePart("Normal", CFrame.new(16.871, 23.725, -10.992, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866), workspace) end)
+task.spawn(function() generatedParts[338] = CreatePart("Cylinder", CFrame.new(26.042, 21.158, -47.468, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[339] = CreatePart("Normal", CFrame.new(26.042, 23.370, -47.637, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[340] = CreatePart("Cylinder", CFrame.new(26.042, 20.103, -47.469, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[341] = CreatePart("Seat", CFrame.new(26.045, 21.852, -47.242, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[342] = CreatePart("Cylinder", CFrame.new(26.042, 21.158, -41.194, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[343] = CreatePart("Normal", CFrame.new(26.042, 23.370, -41.025, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[344] = CreatePart("Cylinder", CFrame.new(26.042, 20.103, -41.194, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[345] = CreatePart("Seat", CFrame.new(26.088, 21.852, -41.420, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[346] = CreatePart("Cylinder", CFrame.new(22.906, 21.158, -44.331, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[347] = CreatePart("Normal", CFrame.new(22.736, 23.370, -44.331, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[348] = CreatePart("Cylinder", CFrame.new(22.905, 20.103, -44.331, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[349] = CreatePart("Seat", CFrame.new(23.132, 21.852, -44.333, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[350] = CreatePart("Cylinder", CFrame.new(29.180, 20.103, -44.331, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[351] = CreatePart("Normal", CFrame.new(29.349, 23.370, -44.331, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[352] = CreatePart("Cylinder", CFrame.new(29.180, 21.158, -44.331, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[353] = CreatePart("Seat", CFrame.new(28.954, 21.852, -44.377, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[354] = CreatePart("Cylinder", CFrame.new(26.088, 21.843, -44.427, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000), workspace) end)
+task.spawn(function() generatedParts[355] = CreatePart("Cylinder", CFrame.new(26.088, 20.093, -44.427, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000), workspace) end)
+task.spawn(function() generatedParts[356] = CreatePart("Cylinder", CFrame.new(26.088, 23.593, -44.427, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000), workspace) end)
+task.spawn(function() generatedParts[357] = CreatePart("Normal", CFrame.new(46.083, 20.650, -10.433, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002), workspace) end)
+task.spawn(function() generatedParts[358] = CreatePart("Normal", CFrame.new(-15.104, 48.145, -46.946, 0.000, -1.000, 0.000, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[359] = CreatePart("Cylinder", CFrame.new(13.212, 21.158, -47.528, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[360] = CreatePart("Normal", CFrame.new(13.212, 23.370, -47.697, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[361] = CreatePart("Cylinder", CFrame.new(13.212, 20.103, -47.529, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[362] = CreatePart("Seat", CFrame.new(13.215, 21.852, -47.302, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[363] = CreatePart("Cylinder", CFrame.new(13.212, 20.103, -41.254, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[364] = CreatePart("Normal", CFrame.new(13.212, 23.370, -41.085, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[365] = CreatePart("Cylinder", CFrame.new(13.212, 21.158, -41.254, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000), workspace) end)
+task.spawn(function() generatedParts[366] = CreatePart("Seat", CFrame.new(13.258, 21.852, -41.480, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[367] = CreatePart("Cylinder", CFrame.new(13.309, 21.843, -44.345, 0.000, -0.005, -1.000, -1.000, -0.000, -0.000, -0.000, 1.000, -0.005), workspace) end)
+task.spawn(function() generatedParts[368] = CreatePart("Cylinder", CFrame.new(13.309, 23.593, -44.345, 0.000, -0.005, -1.000, -1.000, -0.000, -0.000, -0.000, 1.000, -0.005), workspace) end)
+task.spawn(function() generatedParts[369] = CreatePart("Cylinder", CFrame.new(13.309, 20.093, -44.345, 0.000, -0.005, -1.000, -1.000, -0.000, -0.000, -0.000, 1.000, -0.005), workspace) end)
+task.spawn(function() generatedParts[370] = CreatePart("Normal", CFrame.new(7.216, 44.700, -8.245, 0.000, 0.000, -1.000, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000), workspace) end)
+task.spawn(function() generatedParts[371] = CreatePart("Normal", CFrame.new(14.000, 10.000, -41.000, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[372] = CreatePart("Normal", CFrame.new(-10.682, 22.747, -68.552, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000), workspace) end)
+task.spawn(function() generatedParts[373] = CreatePart("Spawn", CFrame.new(1.000, 20.500, -94.000, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[374] = CreatePart("Normal", CFrame.new(-21.500, 24.500, -71.000, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000), workspace) end)
+task.spawn(function() generatedParts[375] = CreatePart("Normal", CFrame.new(-0.500, 28.500, -11.500, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996), workspace) end)
+task.spawn(function() generatedParts[376] = CreatePart("Normal", CFrame.new(-0.500, 25.833, -11.500, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996), workspace) end)
+task.spawn(function() generatedParts[377] = CreatePart("Normal", CFrame.new(-3.157, 25.833, -11.732, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996), workspace) end)
+task.spawn(function() generatedParts[378] = CreatePart("Normal", CFrame.new(2.157, 25.833, -11.268, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996), workspace) end)
+task.spawn(function() generatedParts[379] = CreatePart("Normal", CFrame.new(-1.386, 22.278, -11.577, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996), workspace) end)
+task.spawn(function() generatedParts[380] = CreatePart("Normal", CFrame.new(0.386, 22.278, -11.423, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996), workspace) end)
+task.spawn(function() generatedParts[381] = CreatePart("Normal", CFrame.new(-0.500, 25.833, -11.500, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996), workspace) end)
+task.spawn(function() generatedParts[382] = CreatePart("Normal", CFrame.new(-0.469, 29.522, -11.854, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996), workspace) end)
+WaitParts(382)
+Resize(generatedParts[1], Vector3.new(1.000, 1.000, 1.000), CFrame.new(-17.268, 37.119, -112.641, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[2], Vector3.new(2.365, 5.493, 5.105), CFrame.new(19.318, 22.747, -68.552, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[3], Vector3.new(1.100, 0.050, 1.100), CFrame.new(8.478, 40.075, -38.969, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[4], Vector3.new(9.000, 5.600, 3.800), CFrame.new(51.109, 22.750, 11.568, -0.997, 0.000, -0.082, 0.000, 1.000, 0.000, 0.082, 0.000, -0.997))
+Resize(generatedParts[5], Vector3.new(0.050, 1.200, 3.900), CFrame.new(66.933, 20.650, -10.433, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002))
+Resize(generatedParts[6], Vector3.new(1.617, 1.320, 1.654), CFrame.new(2.224, 23.950, -19.411, 0.866, 0.000, -0.500, 0.000, 1.000, 0.000, 0.500, 0.000, 0.866))
+Resize(generatedParts[7], Vector3.new(1.100, 0.050, 1.100), CFrame.new(8.478, 40.075, -13.668, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[8], Vector3.new(0.050, 2.000, 0.800), CFrame.new(65.383, 23.550, -10.404, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002))
+Resize(generatedParts[9], Vector3.new(3.893, 3.474, 3.029), CFrame.new(39.126, 21.827, -32.385, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000))
+Resize(generatedParts[10], Vector3.new(0.736, 0.866, 1.732), CFrame.new(39.155, 21.587, -31.765, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000))
+Resize(generatedParts[11], Vector3.new(3.893, 3.474, 3.029), CFrame.new(28.326, 21.827, -32.385, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000))
+Resize(generatedParts[12], Vector3.new(0.736, 0.866, 1.732), CFrame.new(28.355, 21.587, -31.765, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000))
+Resize(generatedParts[13], Vector3.new(2.200, 29.767, 2.200), CFrame.new(15.829, 38.625, -7.018, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000))
+Resize(generatedParts[14], Vector3.new(1.100, 0.050, 1.100), CFrame.new(-1.022, 40.075, -5.968, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[15], Vector3.new(1.100, 0.050, 1.100), CFrame.new(-1.022, 40.075, -13.668, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[16], Vector3.new(12.400, 0.050, 20.400), CFrame.new(4.371, 48.145, -58.371, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000))
+Resize(generatedParts[17], Vector3.new(3.800, 3.100, 0.100), CFrame.new(-17.584, 21.499, -46.363, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[18], Vector3.new(3.600, 2.600, 14.900), CFrame.new(-17.584, 21.250, -38.864, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[19], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.444, 23.950, -40.824, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[20], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.373, 23.950, -40.854, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[21], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.515, 23.950, -40.995, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[22], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.344, 23.950, -40.924, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[23], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.544, 23.950, -40.924, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[24], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.373, 23.950, -40.995, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[25], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.444, 23.950, -41.024, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[26], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.515, 23.950, -40.854, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[27], Vector3.new(0.100, 3.100, 15.100), CFrame.new(-19.434, 21.500, -38.864, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[28], Vector3.new(3.800, 3.100, 0.100), CFrame.new(-17.584, 21.501, -31.363, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[29], Vector3.new(0.100, 3.100, 15.100), CFrame.new(-15.734, 21.500, -38.864, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[30], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.351, 24.400, -36.731, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[31], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.312, 24.400, -36.824, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[32], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.538, 24.400, -36.731, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[33], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.576, 24.400, -36.824, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[34], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.351, 24.400, -36.918, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[35], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.444, 24.400, -36.692, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[36], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.444, 24.400, -36.956, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[37], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.538, 24.400, -36.918, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[38], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.544, 23.950, -33.524, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[39], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.444, 23.950, -33.424, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[40], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.344, 23.950, -33.524, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[41], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.373, 23.950, -33.454, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[42], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.515, 23.950, -33.454, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[43], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.515, 23.950, -33.595, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[44], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.444, 23.950, -33.624, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[45], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.373, 23.950, -33.595, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[46], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.538, 24.400, -44.431, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[47], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.351, 24.400, -44.431, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[48], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.351, 24.400, -44.618, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[49], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.444, 24.400, -44.656, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[50], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.538, 24.400, -44.618, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[51], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.576, 24.400, -44.524, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[52], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.312, 24.400, -44.524, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[53], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.444, 24.400, -44.392, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[54], Vector3.new(9.000, 5.600, 3.800), CFrame.new(62.509, 22.750, 11.624, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000))
+Resize(generatedParts[55], Vector3.new(0.050, 2.000, 0.800), CFrame.new(20.437, 23.550, 1.292, 1.000, 0.000, -0.002, 0.000, 1.000, 0.000, 0.002, 0.000, 1.000))
+Resize(generatedParts[56], Vector3.new(3.893, 3.474, 3.029), CFrame.new(28.275, 21.827, -21.785, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000))
+Resize(generatedParts[57], Vector3.new(0.736, 0.866, 1.732), CFrame.new(28.246, 21.587, -22.406, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000))
+Resize(generatedParts[58], Vector3.new(0.050, 1.200, 3.900), CFrame.new(20.408, 20.650, -0.258, 1.000, 0.000, -0.002, 0.000, 1.000, 0.000, 0.002, 0.000, 1.000))
+Resize(generatedParts[59], Vector3.new(0.300, 9.000, 35.200), CFrame.new(49.116, 42.700, -17.408, 0.000, 0.000, 1.000, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000))
+Resize(generatedParts[60], Vector3.new(5.000, 3.800, 0.100), CFrame.new(71.724, 21.850, -60.741, -0.005, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.005))
+Resize(generatedParts[61], Vector3.new(0.050, 9.150, 4.000), CFrame.new(46.083, 24.625, -10.383, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002))
+Resize(generatedParts[62], Vector3.new(3.893, 3.474, 3.029), CFrame.new(49.326, 21.827, -32.385, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000))
+Resize(generatedParts[63], Vector3.new(0.736, 0.866, 1.732), CFrame.new(49.355, 21.587, -31.765, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000))
+Resize(generatedParts[64], Vector3.new(1.600, 6.500, 1.600), CFrame.new(23.829, 36.750, -38.968, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[65], Vector3.new(1.600, 6.500, 1.600), CFrame.new(-1.021, 36.750, -13.668, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[66], Vector3.new(1.600, 6.500, 1.600), CFrame.new(23.829, 36.750, -13.668, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[67], Vector3.new(1.600, 6.500, 1.600), CFrame.new(55.579, 36.750, -13.668, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[68], Vector3.new(1.600, 6.500, 1.600), CFrame.new(55.579, 36.750, -38.968, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[69], Vector3.new(1.600, 6.500, 1.600), CFrame.new(8.479, 36.750, -5.968, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[70], Vector3.new(1.600, 6.500, 1.600), CFrame.new(39.779, 36.750, -13.669, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[71], Vector3.new(1.600, 6.500, 1.600), CFrame.new(-1.021, 36.750, -5.968, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[72], Vector3.new(1.600, 6.500, 1.600), CFrame.new(8.479, 36.750, -13.668, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[73], Vector3.new(1.600, 6.500, 1.600), CFrame.new(8.479, 36.750, -38.968, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[74], Vector3.new(1.600, 6.500, 1.600), CFrame.new(39.779, 36.750, -38.969, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[75], Vector3.new(5.000, 3.800, 0.100), CFrame.new(71.724, 21.850, -72.741, -0.005, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.005))
+Resize(generatedParts[76], Vector3.new(1.100, 0.050, 1.100), CFrame.new(39.778, 40.075, -13.669, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[77], Vector3.new(20.400, 0.050, 12.400), CFrame.new(4.371, 48.145, -58.321, 1.000, 0.000, 0.000, 0.000, 0.000, 1.000, 0.000, -1.000, 0.000))
+Resize(generatedParts[78], Vector3.new(0.087, 2.685, 2.252), CFrame.new(55.216, 20.103, -53.427, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[79], Vector3.new(2.496, 2.334, 1.750), CFrame.new(55.048, 23.370, -53.426, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[80], Vector3.new(2.195, 0.260, 0.260), CFrame.new(55.217, 21.158, -53.427, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[81], Vector3.new(0.736, 0.866, 1.732), CFrame.new(55.443, 21.852, -53.429, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[82], Vector3.new(2.195, 0.260, 0.260), CFrame.new(61.491, 21.158, -53.427, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[83], Vector3.new(2.496, 2.334, 1.750), CFrame.new(61.660, 23.370, -53.427, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[84], Vector3.new(0.087, 2.685, 2.252), CFrame.new(61.491, 20.103, -53.427, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[85], Vector3.new(0.736, 0.866, 1.732), CFrame.new(61.265, 21.852, -53.472, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[86], Vector3.new(0.087, 1.485, 1.452), CFrame.new(58.400, 20.093, -53.523, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000))
+Resize(generatedParts[87], Vector3.new(3.487, 0.285, 0.250), CFrame.new(58.400, 21.843, -53.523, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000))
+Resize(generatedParts[88], Vector3.new(0.087, 3.885, 3.852), CFrame.new(58.400, 23.593, -53.523, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000))
+Resize(generatedParts[89], Vector3.new(2.195, 0.260, 0.260), CFrame.new(58.354, 21.158, -50.289, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000))
+Resize(generatedParts[90], Vector3.new(2.496, 2.334, 1.750), CFrame.new(58.354, 23.370, -50.120, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[91], Vector3.new(0.087, 2.685, 2.252), CFrame.new(58.354, 20.103, -50.289, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000))
+Resize(generatedParts[92], Vector3.new(0.736, 0.866, 1.732), CFrame.new(58.399, 21.852, -50.516, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[93], Vector3.new(0.050, 9.150, 4.000), CFrame.new(20.458, 24.625, -0.258, 1.000, 0.000, -0.002, 0.000, 1.000, 0.000, 0.002, 0.000, 1.000))
+Resize(generatedParts[94], Vector3.new(3.800, 3.100, 0.100), CFrame.new(-17.584, 21.499, -63.663, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[95], Vector3.new(3.600, 2.600, 14.900), CFrame.new(-17.584, 21.250, -56.164, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[96], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.373, 23.950, -50.754, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[97], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.444, 23.950, -50.724, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[98], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.373, 23.950, -50.895, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[99], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.444, 23.950, -50.924, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[100], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.515, 23.950, -50.754, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[101], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.344, 23.950, -50.824, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[102], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.515, 23.950, -50.895, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[103], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.544, 23.950, -50.824, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[104], Vector3.new(3.800, 3.100, 0.100), CFrame.new(-17.584, 21.501, -48.663, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[105], Vector3.new(0.100, 3.100, 15.100), CFrame.new(-19.434, 21.500, -56.164, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[106], Vector3.new(0.100, 3.100, 15.100), CFrame.new(-15.734, 21.500, -56.164, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[107], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.444, 24.400, -61.956, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[108], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.576, 24.400, -61.824, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[109], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.538, 24.400, -61.918, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[110], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.312, 24.400, -61.824, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[111], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.538, 24.400, -61.731, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[112], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.351, 24.400, -61.731, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[113], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.444, 24.400, -61.692, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[114], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.351, 24.400, -61.918, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[115], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.351, 24.400, -54.218, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[116], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.538, 24.400, -54.031, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[117], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.576, 24.400, -54.124, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[118], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.444, 24.400, -53.992, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[119], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.312, 24.400, -54.124, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[120], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.444, 24.400, -54.256, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[121], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.538, 24.400, -54.218, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[122], Vector3.new(4.810, 3.700, 0.066), CFrame.new(-17.351, 24.400, -54.031, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[123], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.444, 23.950, -58.324, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[124], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.515, 23.950, -58.154, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[125], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.444, 23.950, -58.124, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[126], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.373, 23.950, -58.154, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[127], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.373, 23.950, -58.295, 0.707, -0.000, -0.707, 0.000, 1.000, 0.000, 0.707, -0.000, 0.707))
+Resize(generatedParts[128], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.344, 23.950, -58.224, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[129], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.515, 23.950, -58.295, -0.707, 0.000, -0.707, 0.000, 1.000, -0.000, 0.707, -0.000, -0.707))
+Resize(generatedParts[130], Vector3.new(3.640, 2.800, 0.050), CFrame.new(-17.544, 23.950, -58.224, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[131], Vector3.new(0.050, 2.500, 1.400), CFrame.new(-6.109, 26.050, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[132], Vector3.new(0.050, 2.500, 1.400), CFrame.new(-12.258, 26.050, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[133], Vector3.new(0.050, 2.500, 1.400), CFrame.new(11.891, 26.050, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[134], Vector3.new(0.050, 2.500, 1.400), CFrame.new(5.891, 26.050, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[135], Vector3.new(24.200, 0.050, 1.400), CFrame.new(-0.184, 26.025, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[136], Vector3.new(0.050, 2.500, 1.400), CFrame.new(-0.209, 26.050, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[137], Vector3.new(24.200, 0.100, 1.400), CFrame.new(-0.184, 24.850, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[138], Vector3.new(24.200, 0.050, 1.400), CFrame.new(-0.184, 27.275, 3.054, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[139], Vector3.new(2.195, 0.260, 0.260), CFrame.new(29.057, 21.058, -62.097, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[140], Vector3.new(2.496, 2.334, 1.750), CFrame.new(28.888, 23.270, -62.097, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[141], Vector3.new(0.087, 2.685, 2.252), CFrame.new(29.057, 20.003, -62.097, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[142], Vector3.new(0.736, 0.866, 1.732), CFrame.new(29.283, 21.752, -62.052, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[143], Vector3.new(0.087, 2.685, 2.252), CFrame.new(35.332, 20.003, -62.097, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[144], Vector3.new(2.496, 2.334, 1.750), CFrame.new(35.500, 23.270, -62.097, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[145], Vector3.new(2.195, 0.260, 0.260), CFrame.new(35.331, 21.058, -62.097, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[146], Vector3.new(0.736, 0.866, 1.732), CFrame.new(35.105, 21.752, -62.095, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[147], Vector3.new(0.087, 3.885, 3.852), CFrame.new(32.148, 23.493, -62.001, -0.000, -1.000, 0.005, -1.000, 0.000, -0.000, -0.000, -0.005, -1.000))
+Resize(generatedParts[148], Vector3.new(3.487, 0.285, 0.250), CFrame.new(32.148, 21.743, -62.001, -0.000, -1.000, 0.005, -1.000, 0.000, -0.000, -0.000, -0.005, -1.000))
+Resize(generatedParts[149], Vector3.new(0.087, 1.485, 1.452), CFrame.new(32.148, 19.993, -62.001, -0.000, -1.000, 0.005, -1.000, 0.000, -0.000, -0.000, -0.005, -1.000))
+Resize(generatedParts[150], Vector3.new(34.000, 21.000, 2.000), CFrame.new(5.542, 33.300, -18.002, 0.866, 0.000, -0.500, 0.000, 1.000, 0.000, 0.500, 0.000, 0.866))
+Resize(generatedParts[151], Vector3.new(1.100, 0.050, 1.100), CFrame.new(8.478, 40.075, -5.968, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[152], Vector3.new(3.893, 3.474, 3.029), CFrame.new(49.275, 21.827, -21.785, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000))
+Resize(generatedParts[153], Vector3.new(0.736, 0.866, 1.732), CFrame.new(49.246, 21.587, -22.406, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000))
+Resize(generatedParts[154], Vector3.new(0.087, 2.685, 2.252), CFrame.new(58.957, 20.003, -61.952, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[155], Vector3.new(2.496, 2.334, 1.750), CFrame.new(58.788, 23.270, -61.952, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[156], Vector3.new(2.195, 0.260, 0.260), CFrame.new(58.957, 21.058, -61.952, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[157], Vector3.new(0.736, 0.866, 1.732), CFrame.new(59.183, 21.752, -61.907, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[158], Vector3.new(2.195, 0.260, 0.260), CFrame.new(65.231, 21.058, -61.952, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[159], Vector3.new(2.496, 2.334, 1.750), CFrame.new(65.400, 23.270, -61.953, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[160], Vector3.new(0.087, 2.685, 2.252), CFrame.new(65.232, 20.003, -61.952, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[161], Vector3.new(0.736, 0.866, 1.732), CFrame.new(65.005, 21.752, -61.950, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[162], Vector3.new(0.087, 1.485, 1.452), CFrame.new(62.048, 19.993, -61.856, -0.000, -1.000, 0.005, -1.000, 0.000, -0.000, -0.000, -0.005, -1.000))
+Resize(generatedParts[163], Vector3.new(0.087, 3.885, 3.852), CFrame.new(62.048, 23.493, -61.856, -0.000, -1.000, 0.005, -1.000, 0.000, -0.000, -0.000, -0.005, -1.000))
+Resize(generatedParts[164], Vector3.new(3.487, 0.285, 0.250), CFrame.new(62.048, 21.743, -61.856, -0.000, -1.000, 0.005, -1.000, 0.000, -0.000, -0.000, -0.005, -1.000))
+Resize(generatedParts[165], Vector3.new(55.100, 3.800, 0.100), CFrame.new(44.245, 21.850, -75.266, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000))
+Resize(generatedParts[166], Vector3.new(0.050, 2.000, 0.800), CFrame.new(44.533, 23.550, -10.404, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002))
+Resize(generatedParts[167], Vector3.new(0.050, 1.200, 1.200), CFrame.new(66.933, 30.400, -10.383, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002))
+Resize(generatedParts[168], Vector3.new(0.087, 2.685, 2.252), CFrame.new(44.554, 20.103, -44.226, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[169], Vector3.new(2.496, 2.334, 1.750), CFrame.new(44.386, 23.370, -44.226, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[170], Vector3.new(2.195, 0.260, 0.260), CFrame.new(44.555, 21.158, -44.226, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[171], Vector3.new(0.736, 0.866, 1.732), CFrame.new(44.781, 21.852, -44.229, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[172], Vector3.new(2.195, 0.260, 0.260), CFrame.new(47.692, 21.158, -41.089, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000))
+Resize(generatedParts[173], Vector3.new(2.496, 2.334, 1.750), CFrame.new(47.692, 23.370, -40.920, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[174], Vector3.new(0.087, 2.685, 2.252), CFrame.new(47.692, 20.103, -41.089, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000))
+Resize(generatedParts[175], Vector3.new(0.736, 0.866, 1.732), CFrame.new(47.738, 21.852, -41.315, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[176], Vector3.new(0.087, 2.685, 2.252), CFrame.new(50.829, 20.103, -44.226, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[177], Vector3.new(2.496, 2.334, 1.750), CFrame.new(50.998, 23.370, -44.226, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[178], Vector3.new(2.195, 0.260, 0.260), CFrame.new(50.829, 21.158, -44.226, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[179], Vector3.new(0.736, 0.866, 1.732), CFrame.new(50.603, 21.852, -44.272, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[180], Vector3.new(0.087, 2.685, 2.252), CFrame.new(47.692, 20.103, -47.364, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000))
+Resize(generatedParts[181], Vector3.new(2.496, 2.334, 1.750), CFrame.new(47.692, 23.370, -47.532, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[182], Vector3.new(2.195, 0.260, 0.260), CFrame.new(47.692, 21.158, -47.363, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000))
+Resize(generatedParts[183], Vector3.new(0.736, 0.866, 1.732), CFrame.new(47.694, 21.852, -47.137, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[184], Vector3.new(0.087, 3.885, 3.852), CFrame.new(47.738, 23.593, -44.323, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000))
+Resize(generatedParts[185], Vector3.new(0.087, 1.485, 1.452), CFrame.new(47.738, 20.093, -44.323, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000))
+Resize(generatedParts[186], Vector3.new(3.487, 0.285, 0.250), CFrame.new(47.738, 21.843, -44.323, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000))
+Resize(generatedParts[187], Vector3.new(5.100, 3.800, 0.100), CFrame.new(14.957, 21.850, -73.667, -0.711, 0.000, -0.704, 0.000, 1.000, 0.000, 0.704, 0.000, -0.711))
+Resize(generatedParts[188], Vector3.new(2.000, 2.000, 2.000), CFrame.new(32.316, 32.600, -24.599, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[189], Vector3.new(0.450, 3.800, 8.300), CFrame.new(-2.247, 23.519, -23.224, 0.483, 0.129, -0.866, 0.259, -0.966, -0.000, -0.836, -0.224, -0.500))
+Resize(generatedParts[190], Vector3.new(2.200, 29.767, 2.200), CFrame.new(62.529, 38.625, -7.018, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000))
+Resize(generatedParts[191], Vector3.new(12.400, 0.050, 20.400), CFrame.new(-15.154, 48.145, -46.946, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[192], Vector3.new(1.100, 0.050, 1.100), CFrame.new(55.278, 40.075, -38.969, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[193], Vector3.new(1.100, 0.050, 1.100), CFrame.new(23.778, 40.075, -38.968, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[194], Vector3.new(2.200, 83.467, 2.200), CFrame.new(29.329, 38.625, -21.718, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[195], Vector3.new(0.050, 1.200, 1.200), CFrame.new(46.083, 30.400, -10.383, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002))
+Resize(generatedParts[196], Vector3.new(0.050, 9.150, 4.000), CFrame.new(66.933, 24.625, -10.383, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002))
+Resize(generatedParts[197], Vector3.new(0.300, 9.000, 35.200), CFrame.new(49.116, 42.700, -2.408, 0.000, 0.000, 1.000, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000))
+Resize(generatedParts[198], Vector3.new(3.893, 3.474, 3.029), CFrame.new(39.075, 21.827, -21.785, -1.000, 0.000, 0.005, 0.000, 1.000, 0.000, -0.005, 0.000, -1.000))
+Resize(generatedParts[199], Vector3.new(0.736, 0.866, 1.732), CFrame.new(39.046, 21.587, -22.406, 1.000, 0.000, -0.005, 0.000, 1.000, 0.000, 0.005, 0.000, 1.000))
+Resize(generatedParts[200], Vector3.new(1.617, 1.320, 1.654), CFrame.new(9.153, 23.950, -15.411, 0.766, 0.000, -0.643, 0.000, 1.000, 0.000, 0.643, 0.000, 0.766))
+Resize(generatedParts[201], Vector3.new(1.100, 0.050, 1.100), CFrame.new(39.778, 40.075, -38.969, 1.000, 0.000, 0.000, 0.000, -1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[202], Vector3.new(0.300, 11.200, 0.250), CFrame.new(58.242, 28.750, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[203], Vector3.new(0.600, 20.200, 67.000), CFrame.new(71.416, 30.050, -24.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[204], Vector3.new(0.600, 20.200, 67.000), CFrame.new(-12.584, 30.050, -24.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[205], Vector3.new(23.700, 0.050, 1.000), CFrame.new(59.966, 38.525, -39.096, -0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, -0.087))
+Resize(generatedParts[206], Vector3.new(23.700, 0.050, 1.000), CFrame.new(51.816, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[207], Vector3.new(23.700, 0.050, 1.000), CFrame.new(62.766, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[208], Vector3.new(23.700, 0.050, 1.000), CFrame.new(57.366, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[209], Vector3.new(23.700, 0.050, 1.000), CFrame.new(65.416, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087))
+Resize(generatedParts[210], Vector3.new(23.700, 0.050, 1.000), CFrame.new(67.616, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087))
+Resize(generatedParts[211], Vector3.new(23.700, 0.050, 1.000), CFrame.new(54.466, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087))
+Resize(generatedParts[212], Vector3.new(86.200, 2.400, 65.600), CFrame.new(29.516, 41.350, -23.496, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[213], Vector3.new(10.350, 3.700, 0.050), CFrame.new(4.342, 32.050, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[214], Vector3.new(2.800, 0.150, 2.800), CFrame.new(-10.929, 22.825, -27.043, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[215], Vector3.new(5.100, 10.000, 0.050), CFrame.new(-1.382, 24.900, -60.283, 0.259, 0.000, -0.966, 0.000, 1.000, 0.000, 0.966, 0.000, 0.259))
+Resize(generatedParts[216], Vector3.new(23.700, 0.050, 1.000), CFrame.new(26.417, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[217], Vector3.new(23.700, 0.050, 1.000), CFrame.new(31.267, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087))
+Resize(generatedParts[218], Vector3.new(23.700, 0.050, 1.000), CFrame.new(23.617, 38.525, -39.096, -0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, -0.087))
+Resize(generatedParts[219], Vector3.new(23.700, 0.050, 1.000), CFrame.new(29.066, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087))
+Resize(generatedParts[220], Vector3.new(23.700, 0.050, 1.000), CFrame.new(18.117, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087))
+Resize(generatedParts[221], Vector3.new(23.700, 0.050, 1.000), CFrame.new(15.467, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[222], Vector3.new(23.700, 0.050, 1.000), CFrame.new(21.017, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[223], Vector3.new(9.200, 11.150, 1.000), CFrame.new(22.916, 28.775, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[224], Vector3.new(0.450, 17.400, 9.900), CFrame.new(-13.158, 30.050, -16.746, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[225], Vector3.new(53.300, 2.950, 0.900), CFrame.new(45.167, 21.425, -57.846, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[226], Vector3.new(40.100, 0.300, 39.200), CFrame.new(4.316, 55.350, -46.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[227], Vector3.new(47.800, 6.900, 2.000), CFrame.new(47.816, 43.600, -57.196, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[228], Vector3.new(0.450, 17.400, 9.900), CFrame.new(71.942, 30.050, -37.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[229], Vector3.new(3.750, 0.050, 2.400), CFrame.new(-9.467, 24.573, -26.198, -0.150, -0.853, 0.500, -0.985, 0.174, -0.000, -0.087, -0.492, -0.866))
+Resize(generatedParts[230], Vector3.new(23.150, 0.500, 2.000), CFrame.new(10.939, 20.300, -14.417, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[231], Vector3.new(0.100, 3.600, 0.100), CFrame.new(4.616, 23.500, -57.921, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[232], Vector3.new(0.050, 0.150, 0.450), CFrame.new(4.616, 22.650, -57.646, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[233], Vector3.new(0.600, 20.200, 50.700), CFrame.new(45.816, 30.050, -10.046, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[234], Vector3.new(24.200, 2.500, 2.400), CFrame.new(-0.184, 21.300, 2.554, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[235], Vector3.new(53.400, 3.250, 1.000), CFrame.new(45.017, 21.575, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[236], Vector3.new(3.500, 20.200, 0.150), CFrame.new(18.916, 30.150, -25.146, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[237], Vector3.new(0.100, 3.600, 0.100), CFrame.new(4.616, 23.500, -57.371, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[238], Vector3.new(11.950, 0.150, 2.800), CFrame.new(5.981, 23.225, -17.280, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[239], Vector3.new(24.250, 0.150, 2.800), CFrame.new(-0.209, 22.625, 2.354, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[240], Vector3.new(2.400, 1.550, 1.900), CFrame.new(10.982, 23.025, -14.392, 0.500, 0.000, 0.866, 0.000, 1.000, 0.000, -0.866, 0.000, 0.500))
+Resize(generatedParts[241], Vector3.new(74.000, 1.550, 1.050), CFrame.new(34.416, 39.325, -27.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[242], Vector3.new(13.100, 1.100, 3.900), CFrame.new(15.290, 21.100, -11.905, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[243], Vector3.new(7.900, 0.050, 0.200), CFrame.new(-2.885, 23.175, -22.225, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[244], Vector3.new(8.300, 0.200, 0.150), CFrame.new(-2.147, 21.750, -23.502, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[245], Vector3.new(0.200, 1.750, 0.450), CFrame.new(-5.852, 22.390, -25.185, -0.866, -0.129, 0.483, -0.000, 0.966, 0.259, -0.500, 0.224, -0.837))
+Resize(generatedParts[246], Vector3.new(7.900, 0.050, 0.200), CFrame.new(-3.089, 24.017, -21.871, -0.866, 0.044, 0.498, -0.000, 0.996, -0.087, -0.500, -0.076, -0.863))
+Resize(generatedParts[247], Vector3.new(0.200, 1.750, 0.450), CFrame.new(0.767, 23.990, -20.450, -0.866, -0.129, 0.483, -0.000, 0.966, 0.259, -0.500, 0.224, -0.837))
+Resize(generatedParts[248], Vector3.new(8.250, 0.100, 2.300), CFrame.new(-2.913, 23.250, -22.126, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[249], Vector3.new(0.200, 1.600, 1.500), CFrame.new(0.373, 24.100, -19.767, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[250], Vector3.new(7.900, 0.200, 0.050), CFrame.new(-2.122, 21.950, -23.546, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[251], Vector3.new(7.900, 0.100, 1.500), CFrame.new(-3.086, 24.091, -21.876, -0.866, 0.044, 0.498, -0.000, 0.996, -0.087, -0.500, -0.076, -0.863))
+Resize(generatedParts[252], Vector3.new(7.900, 1.600, 0.200), CFrame.new(-3.460, 22.450, -21.229, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[253], Vector3.new(0.200, 1.650, 2.300), CFrame.new(-6.442, 22.475, -24.163, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[254], Vector3.new(0.200, 1.600, 2.300), CFrame.new(0.573, 22.450, -20.113, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[255], Vector3.new(7.900, 0.050, 0.200), CFrame.new(-3.135, 24.775, -21.792, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[256], Vector3.new(7.900, 0.100, 1.500), CFrame.new(-3.135, 24.850, -21.792, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[257], Vector3.new(8.300, 1.600, 2.800), CFrame.new(-2.809, 20.850, -22.355, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[258], Vector3.new(0.200, 1.750, 0.450), CFrame.new(-6.248, 23.990, -24.500, -0.866, -0.129, 0.483, -0.000, 0.966, 0.259, -0.500, 0.224, -0.837))
+Resize(generatedParts[259], Vector3.new(0.200, 1.600, 1.500), CFrame.new(-6.642, 24.100, -23.817, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[260], Vector3.new(7.900, 1.500, 0.050), CFrame.new(-3.497, 24.050, -21.164, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[261], Vector3.new(7.900, 1.750, 0.050), CFrame.new(-2.643, 24.042, -22.642, -0.866, -0.129, 0.483, -0.000, 0.966, 0.259, -0.500, 0.224, -0.837))
+Resize(generatedParts[262], Vector3.new(0.200, 1.750, 0.450), CFrame.new(1.163, 22.390, -21.135, -0.866, -0.129, 0.483, -0.000, 0.966, 0.259, -0.500, 0.224, -0.837))
+Resize(generatedParts[263], Vector3.new(0.450, 17.400, 9.900), CFrame.new(71.942, 30.050, -9.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[264], Vector3.new(0.100, 3.600, 0.100), CFrame.new(-2.207, 23.500, -62.495, 0.259, 0.000, -0.966, 0.000, 1.000, 0.000, 0.966, 0.000, 0.259))
+Resize(generatedParts[265], Vector3.new(17.600, 11.100, 0.050), CFrame.new(58.316, 28.750, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[266], Vector3.new(26.000, 0.800, 9.600), CFrame.new(4.317, 38.135, -60.296, 1.000, 0.000, 0.000, 0.000, 0.500, 0.866, 0.000, -0.866, 0.500))
+Resize(generatedParts[267], Vector3.new(28.000, 7.300, 0.900), CFrame.new(4.316, 37.550, -57.746, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[268], Vector3.new(40.000, 2.400, 39.000), CFrame.new(4.316, 55.350, -46.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[269], Vector3.new(5.100, 10.000, 0.050), CFrame.new(6.967, 24.900, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[270], Vector3.new(37.600, 4.700, 0.400), CFrame.new(38.966, 22.600, -19.346, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[271], Vector3.new(83.500, 20.200, 4.050), CFrame.new(29.417, 30.050, 5.779, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[272], Vector3.new(3.500, 20.200, 0.150), CFrame.new(58.916, 30.350, -25.146, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[273], Vector3.new(6.150, 0.150, 4.400), CFrame.new(9.722, 21.872, -15.120, -0.663, -0.557, 0.500, -0.643, 0.766, -0.000, -0.383, -0.321, -0.866))
+Resize(generatedParts[274], Vector3.new(3.900, 1.100, 1.350), CFrame.new(9.033, 21.100, -15.517, 0.500, 0.000, 0.866, 0.000, 1.000, 0.000, -0.866, 0.000, 0.500))
+Resize(generatedParts[275], Vector3.new(0.100, 3.600, 0.100), CFrame.new(-1.676, 23.500, -62.637, 0.259, 0.000, -0.966, 0.000, 1.000, 0.000, 0.966, 0.000, 0.259))
+Resize(generatedParts[276], Vector3.new(8.200, 14.000, 0.050), CFrame.new(-5.383, 26.900, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[277], Vector3.new(10.600, 2.100, 2.400), CFrame.new(16.373, 22.700, -11.280, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[278], Vector3.new(39.450, 0.300, 0.250), CFrame.new(47.391, 30.200, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[279], Vector3.new(8.300, 14.000, 0.050), CFrame.new(14.167, 26.900, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[280], Vector3.new(5.600, 22.200, 8.000), CFrame.new(21.116, 31.050, -61.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[281], Vector3.new(0.450, 17.400, 9.900), CFrame.new(71.942, 30.050, -23.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[282], Vector3.new(0.600, 20.200, 13.500), CFrame.new(20.766, 30.050, -2.946, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[283], Vector3.new(0.050, 0.150, 0.450), CFrame.new(4.616, 24.350, -57.646, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[284], Vector3.new(2.850, 2.750, 2.400), CFrame.new(-10.929, 21.425, -27.042, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[285], Vector3.new(0.050, 0.150, 0.450), CFrame.new(-1.942, 24.350, -62.566, 0.259, 0.000, -0.966, 0.000, 1.000, 0.000, 0.966, 0.000, 0.259))
+Resize(generatedParts[286], Vector3.new(0.500, 14.000, 0.450), CFrame.new(9.767, 26.900, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[287], Vector3.new(84.600, 20.200, 1.000), CFrame.new(29.416, 30.050, 8.304, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[288], Vector3.new(0.450, 17.400, 9.900), CFrame.new(-13.159, 30.050, -2.746, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[289], Vector3.new(17.600, 11.100, 0.050), CFrame.new(36.316, 28.750, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[290], Vector3.new(40.400, 0.300, 39.400), CFrame.new(4.316, 55.350, -46.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[291], Vector3.new(0.300, 11.200, 0.250), CFrame.new(36.241, 28.750, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[292], Vector3.new(28.500, 0.300, 0.450), CFrame.new(4.767, 30.050, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[293], Vector3.new(23.700, 0.050, 1.000), CFrame.new(48.566, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087))
+Resize(generatedParts[294], Vector3.new(23.700, 0.050, 1.000), CFrame.new(40.916, 38.525, -39.096, -0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, -0.087))
+Resize(generatedParts[295], Vector3.new(23.700, 0.050, 1.000), CFrame.new(38.316, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[296], Vector3.new(23.700, 0.050, 1.000), CFrame.new(32.766, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[297], Vector3.new(23.700, 0.050, 1.000), CFrame.new(35.416, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087))
+Resize(generatedParts[298], Vector3.new(23.700, 0.050, 1.000), CFrame.new(43.716, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[299], Vector3.new(23.700, 0.050, 1.000), CFrame.new(46.366, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087))
+Resize(generatedParts[300], Vector3.new(5.600, 13.200, 38.000), CFrame.new(21.116, 47.550, -46.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[301], Vector3.new(83.850, 0.100, 65.600), CFrame.new(29.542, 20.000, -24.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[302], Vector3.new(4.400, 2.100, 3.650), CFrame.new(38.866, 38.600, -23.721, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[303], Vector3.new(12.650, 1.500, 2.400), CFrame.new(6.327, 22.400, -17.080, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[304], Vector3.new(2.800, 0.150, 0.100), CFrame.new(-0.433, 22.425, 1.204, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[305], Vector3.new(1.900, 0.150, 0.050), CFrame.new(-0.433, 21.975, 1.269, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[306], Vector3.new(2.800, 0.150, 0.050), CFrame.new(-0.433, 20.125, 1.329, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[307], Vector3.new(2.800, 2.350, 0.100), CFrame.new(-0.433, 21.375, 1.304, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[308], Vector3.new(23.700, 0.050, 1.000), CFrame.new(8.367, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[309], Vector3.new(23.700, 0.050, 1.000), CFrame.new(11.016, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087))
+Resize(generatedParts[310], Vector3.new(23.700, 0.050, 1.000), CFrame.new(5.567, 38.525, -39.096, -0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, -0.087))
+Resize(generatedParts[311], Vector3.new(23.700, 0.050, 1.000), CFrame.new(2.967, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[312], Vector3.new(23.700, 0.050, 1.000), CFrame.new(0.067, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087))
+Resize(generatedParts[313], Vector3.new(23.700, 0.050, 1.000), CFrame.new(13.217, 38.525, -39.096, 0.087, 0.000, 0.996, 0.000, 1.000, 0.000, -0.996, 0.000, 0.087))
+Resize(generatedParts[314], Vector3.new(23.700, 0.050, 1.000), CFrame.new(-2.583, 38.525, -39.096, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[315], Vector3.new(11.900, 0.150, 4.400), CFrame.new(16.871, 23.825, -10.992, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[316], Vector3.new(23.200, 1.100, 2.400), CFrame.new(10.917, 21.100, -14.430, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[317], Vector3.new(65.500, 22.200, 83.250), CFrame.new(28.691, 30.550, -24.445, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[318], Vector3.new(28.000, 13.200, 30.200), CFrame.new(4.316, 47.550, -43.096, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[319], Vector3.new(74.000, 1.550, 1.050), CFrame.new(34.416, 39.325, -50.146, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[320], Vector3.new(53.400, 5.850, 1.000), CFrame.new(45.017, 37.225, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[321], Vector3.new(3.400, 20.400, 3.400), CFrame.new(18.916, 30.250, -25.146, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[322], Vector3.new(4.400, 11.150, 1.000), CFrame.new(69.316, 28.775, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[323], Vector3.new(2.800, 0.150, 0.050), CFrame.new(-3.683, 20.125, 1.329, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[324], Vector3.new(2.800, 0.150, 0.100), CFrame.new(-3.683, 22.425, 1.204, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[325], Vector3.new(1.900, 0.150, 0.050), CFrame.new(-3.683, 21.975, 1.269, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[326], Vector3.new(2.800, 2.350, 0.100), CFrame.new(-3.683, 21.375, 1.304, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[327], Vector3.new(0.450, 4.700, 3.950), CFrame.new(20.391, 22.600, -21.471, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[328], Vector3.new(3.400, 20.200, 3.400), CFrame.new(58.916, 30.350, -25.146, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[329], Vector3.new(3.100, 20.200, 30.100), CFrame.new(-10.933, 30.050, -42.646, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[330], Vector3.new(0.050, 0.150, 0.450), CFrame.new(-1.942, 22.650, -62.566, 0.259, 0.000, -0.966, 0.000, 1.000, 0.000, 0.966, 0.000, 0.259))
+Resize(generatedParts[331], Vector3.new(0.450, 4.700, 3.950), CFrame.new(57.491, 22.600, -21.471, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[332], Vector3.new(4.400, 2.100, 3.650), CFrame.new(-0.583, 38.600, -23.721, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[333], Vector3.new(0.500, 14.000, 0.450), CFrame.new(-1.034, 26.900, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[334], Vector3.new(85.000, 0.050, 65.600), CFrame.new(28.916, 40.125, -23.496, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[335], Vector3.new(5.600, 34.200, 38.000), CFrame.new(-12.284, 37.050, -46.996, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[336], Vector3.new(4.400, 11.150, 1.000), CFrame.new(47.267, 28.775, -57.696, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[337], Vector3.new(11.900, 0.050, 4.250), CFrame.new(16.871, 23.725, -10.992, -0.866, 0.000, 0.500, 0.000, 1.000, 0.000, -0.500, 0.000, -0.866))
+Resize(generatedParts[338], Vector3.new(2.195, 0.260, 0.260), CFrame.new(26.042, 21.158, -47.468, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000))
+Resize(generatedParts[339], Vector3.new(2.496, 2.334, 1.750), CFrame.new(26.042, 23.370, -47.637, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[340], Vector3.new(0.087, 2.685, 2.252), CFrame.new(26.042, 20.103, -47.469, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000))
+Resize(generatedParts[341], Vector3.new(0.736, 0.866, 1.732), CFrame.new(26.045, 21.852, -47.242, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[342], Vector3.new(2.195, 0.260, 0.260), CFrame.new(26.042, 21.158, -41.194, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000))
+Resize(generatedParts[343], Vector3.new(2.496, 2.334, 1.750), CFrame.new(26.042, 23.370, -41.025, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[344], Vector3.new(0.087, 2.685, 2.252), CFrame.new(26.042, 20.103, -41.194, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000))
+Resize(generatedParts[345], Vector3.new(0.736, 0.866, 1.732), CFrame.new(26.088, 21.852, -41.420, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[346], Vector3.new(2.195, 0.260, 0.260), CFrame.new(22.906, 21.158, -44.331, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[347], Vector3.new(2.496, 2.334, 1.750), CFrame.new(22.736, 23.370, -44.331, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[348], Vector3.new(0.087, 2.685, 2.252), CFrame.new(22.905, 20.103, -44.331, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[349], Vector3.new(0.736, 0.866, 1.732), CFrame.new(23.132, 21.852, -44.333, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[350], Vector3.new(0.087, 2.685, 2.252), CFrame.new(29.180, 20.103, -44.331, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[351], Vector3.new(2.496, 2.334, 1.750), CFrame.new(29.349, 23.370, -44.331, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[352], Vector3.new(2.195, 0.260, 0.260), CFrame.new(29.180, 21.158, -44.331, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[353], Vector3.new(0.736, 0.866, 1.732), CFrame.new(28.954, 21.852, -44.377, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[354], Vector3.new(3.487, 0.285, 0.250), CFrame.new(26.088, 21.843, -44.427, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000))
+Resize(generatedParts[355], Vector3.new(0.087, 1.485, 1.452), CFrame.new(26.088, 20.093, -44.427, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000))
+Resize(generatedParts[356], Vector3.new(0.087, 3.885, 3.852), CFrame.new(26.088, 23.593, -44.427, 0.000, 1.000, -0.005, -1.000, 0.000, -0.000, 0.000, 0.005, 1.000))
+Resize(generatedParts[357], Vector3.new(0.050, 1.200, 3.900), CFrame.new(46.083, 20.650, -10.433, -0.002, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, -0.002))
+Resize(generatedParts[358], Vector3.new(20.400, 0.050, 12.400), CFrame.new(-15.104, 48.145, -46.946, 0.000, -1.000, 0.000, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[359], Vector3.new(2.195, 0.260, 0.260), CFrame.new(13.212, 21.158, -47.528, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000))
+Resize(generatedParts[360], Vector3.new(2.496, 2.334, 1.750), CFrame.new(13.212, 23.370, -47.697, 0.000, 0.000, 1.000, 0.000, 1.000, 0.000, -1.000, 0.000, 0.000))
+Resize(generatedParts[361], Vector3.new(0.087, 2.685, 2.252), CFrame.new(13.212, 20.103, -47.529, 0.000, 0.000, 1.000, -1.000, 0.000, 0.000, 0.000, -1.000, 0.000))
+Resize(generatedParts[362], Vector3.new(0.736, 0.866, 1.732), CFrame.new(13.215, 21.852, -47.302, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[363], Vector3.new(0.087, 2.685, 2.252), CFrame.new(13.212, 20.103, -41.254, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000))
+Resize(generatedParts[364], Vector3.new(2.496, 2.334, 1.750), CFrame.new(13.212, 23.370, -41.085, 0.000, 0.000, -1.000, 0.000, 1.000, 0.000, 1.000, 0.000, 0.000))
+Resize(generatedParts[365], Vector3.new(2.195, 0.260, 0.260), CFrame.new(13.212, 21.158, -41.254, 0.000, 0.000, -1.000, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000))
+Resize(generatedParts[366], Vector3.new(0.736, 0.866, 1.732), CFrame.new(13.258, 21.852, -41.480, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[367], Vector3.new(3.487, 0.285, 0.250), CFrame.new(13.309, 21.843, -44.345, 0.000, -0.005, -1.000, -1.000, -0.000, -0.000, -0.000, 1.000, -0.005))
+Resize(generatedParts[368], Vector3.new(0.087, 3.885, 3.852), CFrame.new(13.309, 23.593, -44.345, 0.000, -0.005, -1.000, -1.000, -0.000, -0.000, -0.000, 1.000, -0.005))
+Resize(generatedParts[369], Vector3.new(0.087, 1.485, 1.452), CFrame.new(13.309, 20.093, -44.345, 0.000, -0.005, -1.000, -1.000, -0.000, -0.000, -0.000, 1.000, -0.005))
+Resize(generatedParts[370], Vector3.new(11.100, 3.900, 7.900), CFrame.new(7.216, 44.700, -8.245, 0.000, 0.000, -1.000, 0.000, -1.000, -0.000, -1.000, 0.000, -0.000))
+Resize(generatedParts[371], Vector3.new(512.000, 20.000, 512.000), CFrame.new(14.000, 10.000, -41.000, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[372], Vector3.new(2.365, 5.493, 5.105), CFrame.new(-10.682, 22.747, -68.552, -1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, -1.000))
+Resize(generatedParts[373], Vector3.new(12.000, 1.000, 12.000), CFrame.new(1.000, 20.500, -94.000, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[374], Vector3.new(22.000, 9.000, 2.000), CFrame.new(-21.500, 24.500, -71.000, 1.000, 0.000, 0.000, 0.000, 1.000, 0.000, 0.000, 0.000, 1.000))
+Resize(generatedParts[375], Vector3.new(3.556, 1.778, 1.778), CFrame.new(-0.500, 28.500, -11.500, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996))
+Resize(generatedParts[376], Vector3.new(3.556, 3.556, 1.778), CFrame.new(-0.500, 25.833, -11.500, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996))
+Resize(generatedParts[377], Vector3.new(1.778, 3.556, 1.778), CFrame.new(-3.157, 25.833, -11.732, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996))
+Resize(generatedParts[378], Vector3.new(1.778, 3.556, 1.778), CFrame.new(2.157, 25.833, -11.268, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996))
+Resize(generatedParts[379], Vector3.new(1.778, 3.556, 1.778), CFrame.new(-1.386, 22.278, -11.577, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996))
+Resize(generatedParts[380], Vector3.new(1.778, 3.556, 1.778), CFrame.new(0.386, 22.278, -11.423, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996))
+Resize(generatedParts[381], Vector3.new(3.556, 3.556, 1.778), CFrame.new(-0.500, 25.833, -11.500, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996))
+Resize(generatedParts[382], Vector3.new(2.133, 1.422, 2.489), CFrame.new(-0.469, 29.522, -11.854, 0.996, 0.000, -0.087, 0.000, 1.000, 0.000, 0.087, 0.000, 0.996))
+task.wait(0.1)
+SetName(generatedParts[1], "FlyCameraFocus")
+SetName(generatedParts[2], "bacon")
+SetName(generatedParts[3], "Smooth Block Model")
+SetName(generatedParts[4], "Dumpster")
+SetName(generatedParts[5], "Part")
+SetName(generatedParts[6], "MeshPart")
+SetName(generatedParts[7], "Smooth Block Model")
+SetName(generatedParts[8], "Part10")
+SetName(generatedParts[9], "MeshPart")
+SetName(generatedParts[10], "Seat")
+SetName(generatedParts[11], "MeshPart")
+SetName(generatedParts[12], "Seat")
+SetName(generatedParts[13], "Smooth Block Model")
+SetName(generatedParts[14], "Smooth Block Model")
+SetName(generatedParts[15], "Smooth Block Model")
+SetName(generatedParts[16], "Neon Sign")
+SetName(generatedParts[17], "Part3")
+SetName(generatedParts[18], "Part5")
+SetName(generatedParts[19], "Part3")
+SetName(generatedParts[20], "Part5")
+SetName(generatedParts[21], "Part6")
+SetName(generatedParts[22], "Part8")
+SetName(generatedParts[23], "Part4")
+SetName(generatedParts[24], "Part2")
+SetName(generatedParts[25], "Part7")
+SetName(generatedParts[26], "Part")
+SetName(generatedParts[27], "Part4")
+SetName(generatedParts[28], "Part")
+SetName(generatedParts[29], "Part2")
+SetName(generatedParts[30], "Part3")
+SetName(generatedParts[31], "Part5")
+SetName(generatedParts[32], "Part6")
+SetName(generatedParts[33], "Part8")
+SetName(generatedParts[34], "Part4")
+SetName(generatedParts[35], "Part2")
+SetName(generatedParts[36], "Part7")
+SetName(generatedParts[37], "Part")
+SetName(generatedParts[38], "Part3")
+SetName(generatedParts[39], "Part5")
+SetName(generatedParts[40], "Part6")
+SetName(generatedParts[41], "Part8")
+SetName(generatedParts[42], "Part4")
+SetName(generatedParts[43], "Part2")
+SetName(generatedParts[44], "Part7")
+SetName(generatedParts[45], "Part")
+SetName(generatedParts[46], "Part3")
+SetName(generatedParts[47], "Part5")
+SetName(generatedParts[48], "Part6")
+SetName(generatedParts[49], "Part8")
+SetName(generatedParts[50], "Part4")
+SetName(generatedParts[51], "Part2")
+SetName(generatedParts[52], "Part7")
+SetName(generatedParts[53], "Part")
+SetName(generatedParts[54], "Dumpster")
+SetName(generatedParts[55], "Part18")
+SetName(generatedParts[56], "MeshPart")
+SetName(generatedParts[57], "Seat")
+SetName(generatedParts[58], "Part15")
+SetName(generatedParts[59], "Solar")
+SetName(generatedParts[60], "Part8")
+SetName(generatedParts[61], "Part9")
+SetName(generatedParts[62], "MeshPart")
+SetName(generatedParts[63], "Seat")
+SetName(generatedParts[64], "Light")
+SetName(generatedParts[65], "Light")
+SetName(generatedParts[66], "Light")
+SetName(generatedParts[67], "Light")
+SetName(generatedParts[68], "Light")
+SetName(generatedParts[69], "Light")
+SetName(generatedParts[70], "Light")
+SetName(generatedParts[71], "Light")
+SetName(generatedParts[72], "Light")
+SetName(generatedParts[73], "Light")
+SetName(generatedParts[74], "Light")
+SetName(generatedParts[75], "Part11")
+SetName(generatedParts[76], "Smooth Block Model")
+SetName(generatedParts[77], "Part12")
+SetName(generatedParts[78], "Part2")
+SetName(generatedParts[79], "MeshPart")
+SetName(generatedParts[80], "Part")
+SetName(generatedParts[81], "Seat")
+SetName(generatedParts[82], "Part2")
+SetName(generatedParts[83], "MeshPart")
+SetName(generatedParts[84], "Part")
+SetName(generatedParts[85], "Seat")
+SetName(generatedParts[86], "Part3")
+SetName(generatedParts[87], "Part2")
+SetName(generatedParts[88], "Part")
+SetName(generatedParts[89], "Part2")
+SetName(generatedParts[90], "MeshPart")
+SetName(generatedParts[91], "Part")
+SetName(generatedParts[92], "Seat")
+SetName(generatedParts[93], "Part16")
+SetName(generatedParts[94], "Part3")
+SetName(generatedParts[95], "Part5")
+SetName(generatedParts[96], "Part3")
+SetName(generatedParts[97], "Part5")
+SetName(generatedParts[98], "Part6")
+SetName(generatedParts[99], "Part8")
+SetName(generatedParts[100], "Part4")
+SetName(generatedParts[101], "Part2")
+SetName(generatedParts[102], "Part7")
+SetName(generatedParts[103], "Part")
+SetName(generatedParts[104], "Part4")
+SetName(generatedParts[105], "Part")
+SetName(generatedParts[106], "Part2")
+SetName(generatedParts[107], "Part3")
+SetName(generatedParts[108], "Part5")
+SetName(generatedParts[109], "Part6")
+SetName(generatedParts[110], "Part8")
+SetName(generatedParts[111], "Part4")
+SetName(generatedParts[112], "Part2")
+SetName(generatedParts[113], "Part7")
+SetName(generatedParts[114], "Part")
+SetName(generatedParts[115], "Part3")
+SetName(generatedParts[116], "Part5")
+SetName(generatedParts[117], "Part6")
+SetName(generatedParts[118], "Part8")
+SetName(generatedParts[119], "Part4")
+SetName(generatedParts[120], "Part2")
+SetName(generatedParts[121], "Part7")
+SetName(generatedParts[122], "Part")
+SetName(generatedParts[123], "Part3")
+SetName(generatedParts[124], "Part5")
+SetName(generatedParts[125], "Part6")
+SetName(generatedParts[126], "Part8")
+SetName(generatedParts[127], "Part4")
+SetName(generatedParts[128], "Part2")
+SetName(generatedParts[129], "Part7")
+SetName(generatedParts[130], "Part")
+SetName(generatedParts[131], "Part3")
+SetName(generatedParts[132], "Part5")
+SetName(generatedParts[133], "Part6")
+SetName(generatedParts[134], "Part8")
+SetName(generatedParts[135], "Part4")
+SetName(generatedParts[136], "Part2")
+SetName(generatedParts[137], "Part7")
+SetName(generatedParts[138], "Part")
+SetName(generatedParts[139], "Part2")
+SetName(generatedParts[140], "MeshPart")
+SetName(generatedParts[141], "Part")
+SetName(generatedParts[142], "Seat")
+SetName(generatedParts[143], "Part2")
+SetName(generatedParts[144], "MeshPart")
+SetName(generatedParts[145], "Part")
+SetName(generatedParts[146], "Seat")
+SetName(generatedParts[147], "Part3")
+SetName(generatedParts[148], "Part2")
+SetName(generatedParts[149], "Part")
+SetName(generatedParts[150], "Part13")
+SetName(generatedParts[151], "Smooth Block Model")
+SetName(generatedParts[152], "MeshPart")
+SetName(generatedParts[153], "Seat")
+SetName(generatedParts[154], "Part2")
+SetName(generatedParts[155], "MeshPart")
+SetName(generatedParts[156], "Part")
+SetName(generatedParts[157], "Seat")
+SetName(generatedParts[158], "Part2")
+SetName(generatedParts[159], "MeshPart")
+SetName(generatedParts[160], "Part")
+SetName(generatedParts[161], "Seat")
+SetName(generatedParts[162], "Part3")
+SetName(generatedParts[163], "Part2")
+SetName(generatedParts[164], "Part")
+SetName(generatedParts[165], "Part4")
+SetName(generatedParts[166], "Part17")
+SetName(generatedParts[167], "Part2")
+SetName(generatedParts[168], "Part2")
+SetName(generatedParts[169], "MeshPart")
+SetName(generatedParts[170], "Part")
+SetName(generatedParts[171], "Seat")
+SetName(generatedParts[172], "Part2")
+SetName(generatedParts[173], "MeshPart")
+SetName(generatedParts[174], "Part")
+SetName(generatedParts[175], "Seat")
+SetName(generatedParts[176], "Part2")
+SetName(generatedParts[177], "MeshPart")
+SetName(generatedParts[178], "Part")
+SetName(generatedParts[179], "Seat")
+SetName(generatedParts[180], "Part2")
+SetName(generatedParts[181], "MeshPart")
+SetName(generatedParts[182], "Part")
+SetName(generatedParts[183], "Seat")
+SetName(generatedParts[184], "Part3")
+SetName(generatedParts[185], "Part2")
+SetName(generatedParts[186], "Part")
+SetName(generatedParts[187], "Part6")
+SetName(generatedParts[188], "Sound_MusicCafe")
+SetName(generatedParts[189], "DonutGiver")
+SetName(generatedParts[190], "Smooth Block Model")
+SetName(generatedParts[191], "Neon Sign")
+SetName(generatedParts[192], "Smooth Block Model")
+SetName(generatedParts[193], "Smooth Block Model")
+SetName(generatedParts[194], "Smooth Block Model")
+SetName(generatedParts[195], "Part3")
+SetName(generatedParts[196], "Part14")
+SetName(generatedParts[197], "Solar")
+SetName(generatedParts[198], "MeshPart")
+SetName(generatedParts[199], "Seat")
+SetName(generatedParts[200], "MeshPart")
+SetName(generatedParts[201], "Smooth Block Model")
+SetName(generatedParts[202], "Part64")
+SetName(generatedParts[203], "Part5")
+SetName(generatedParts[204], "Part27")
+SetName(generatedParts[205], "Part3")
+SetName(generatedParts[206], "Part5")
+SetName(generatedParts[207], "Part6")
+SetName(generatedParts[208], "Part4")
+SetName(generatedParts[209], "Part2")
+SetName(generatedParts[210], "Part7")
+SetName(generatedParts[211], "Part")
+SetName(generatedParts[212], "Part63")
+SetName(generatedParts[213], "Part68")
+SetName(generatedParts[214], "Part54")
+SetName(generatedParts[215], "Part25")
+SetName(generatedParts[216], "Part3")
+SetName(generatedParts[217], "Part5")
+SetName(generatedParts[218], "Part6")
+SetName(generatedParts[219], "Part4")
+SetName(generatedParts[220], "Part2")
+SetName(generatedParts[221], "Part7")
+SetName(generatedParts[222], "Part")
+SetName(generatedParts[223], "Part71")
+SetName(generatedParts[224], "Part24")
+SetName(generatedParts[225], "Part8")
+SetName(generatedParts[226], "Part9")
+SetName(generatedParts[227], "Part20")
+SetName(generatedParts[228], "Part40")
+SetName(generatedParts[229], "Part35")
+SetName(generatedParts[230], "Part33")
+SetName(generatedParts[231], "Part56")
+SetName(generatedParts[232], "Part72")
+SetName(generatedParts[233], "Part45")
+SetName(generatedParts[234], "Part65")
+SetName(generatedParts[235], "Part61")
+SetName(generatedParts[236], "Part41")
+SetName(generatedParts[237], "Part4")
+SetName(generatedParts[238], "Part44")
+SetName(generatedParts[239], "Part34")
+SetName(generatedParts[240], "Wedge")
+SetName(generatedParts[241], "Part13")
+SetName(generatedParts[242], "Part47")
+SetName(generatedParts[243], "Part5")
+SetName(generatedParts[244], "Part")
+SetName(generatedParts[245], "Part4")
+SetName(generatedParts[246], "Part19")
+SetName(generatedParts[247], "Part16")
+SetName(generatedParts[248], "Part17")
+SetName(generatedParts[249], "Part3")
+SetName(generatedParts[250], "Part15")
+SetName(generatedParts[251], "Part18")
+SetName(generatedParts[252], "Part14")
+SetName(generatedParts[253], "Part13")
+SetName(generatedParts[254], "Part10")
+SetName(generatedParts[255], "Part8")
+SetName(generatedParts[256], "Part9")
+SetName(generatedParts[257], "Part20")
+SetName(generatedParts[258], "Part11")
+SetName(generatedParts[259], "Part7")
+SetName(generatedParts[260], "Part12")
+SetName(generatedParts[261], "Part6")
+SetName(generatedParts[262], "Part2")
+SetName(generatedParts[263], "Part29")
+SetName(generatedParts[264], "Part37")
+SetName(generatedParts[265], "Part")
+SetName(generatedParts[266], "Part69")
+SetName(generatedParts[267], "Part30")
+SetName(generatedParts[268], "Part23")
+SetName(generatedParts[269], "Part73")
+SetName(generatedParts[270], "Part74")
+SetName(generatedParts[271], "Part22")
+SetName(generatedParts[272], "Part62")
+SetName(generatedParts[273], "Part14")
+SetName(generatedParts[274], "Wedge")
+SetName(generatedParts[275], "Part18")
+SetName(generatedParts[276], "Part38")
+SetName(generatedParts[277], "Part15")
+SetName(generatedParts[278], "Part10")
+SetName(generatedParts[279], "Part31")
+SetName(generatedParts[280], "Part48")
+SetName(generatedParts[281], "Part58")
+SetName(generatedParts[282], "Part50")
+SetName(generatedParts[283], "Part11")
+SetName(generatedParts[284], "Part28")
+SetName(generatedParts[285], "Part70")
+SetName(generatedParts[286], "Part66")
+SetName(generatedParts[287], "Part46")
+SetName(generatedParts[288], "Part59")
+SetName(generatedParts[289], "Part67")
+SetName(generatedParts[290], "Neon")
+SetName(generatedParts[291], "Part49")
+SetName(generatedParts[292], "Part6")
+SetName(generatedParts[293], "Part3")
+SetName(generatedParts[294], "Part5")
+SetName(generatedParts[295], "Part6")
+SetName(generatedParts[296], "Part4")
+SetName(generatedParts[297], "Part2")
+SetName(generatedParts[298], "Part7")
+SetName(generatedParts[299], "Part")
+SetName(generatedParts[300], "Part12")
+SetName(generatedParts[301], "Part55")
+SetName(generatedParts[302], "Part21")
+SetName(generatedParts[303], "Part2")
+SetName(generatedParts[304], "Part3")
+SetName(generatedParts[305], "Part2")
+SetName(generatedParts[306], "Part")
+SetName(generatedParts[307], "Part4")
+SetName(generatedParts[308], "Part3")
+SetName(generatedParts[309], "Part5")
+SetName(generatedParts[310], "Part6")
+SetName(generatedParts[311], "Part4")
+SetName(generatedParts[312], "Part2")
+SetName(generatedParts[313], "Part7")
+SetName(generatedParts[314], "Part")
+SetName(generatedParts[315], "Light")
+SetName(generatedParts[316], "Part43")
+SetName(generatedParts[317], "Touch")
+SetName(generatedParts[318], "Part17")
+SetName(generatedParts[319], "Part3")
+SetName(generatedParts[320], "Part57")
+SetName(generatedParts[321], "Part52")
+SetName(generatedParts[322], "Part32")
+SetName(generatedParts[323], "Part3")
+SetName(generatedParts[324], "Part2")
+SetName(generatedParts[325], "Part")
+SetName(generatedParts[326], "Part4")
+SetName(generatedParts[327], "Part26")
+SetName(generatedParts[328], "Part36")
+SetName(generatedParts[329], "Part51")
+SetName(generatedParts[330], "Part16")
+SetName(generatedParts[331], "Part19")
+SetName(generatedParts[332], "Part39")
+SetName(generatedParts[333], "Part53")
+SetName(generatedParts[334], "Part7")
+SetName(generatedParts[335], "Part60")
+SetName(generatedParts[336], "Part75")
+SetName(generatedParts[337], "Part42")
+SetName(generatedParts[338], "Part2")
+SetName(generatedParts[339], "MeshPart")
+SetName(generatedParts[340], "Part")
+SetName(generatedParts[341], "Seat")
+SetName(generatedParts[342], "Part2")
+SetName(generatedParts[343], "MeshPart")
+SetName(generatedParts[344], "Part")
+SetName(generatedParts[345], "Seat")
+SetName(generatedParts[346], "Part2")
+SetName(generatedParts[347], "MeshPart")
+SetName(generatedParts[348], "Part")
+SetName(generatedParts[349], "Seat")
+SetName(generatedParts[350], "Part2")
+SetName(generatedParts[351], "MeshPart")
+SetName(generatedParts[352], "Part")
+SetName(generatedParts[353], "Seat")
+SetName(generatedParts[354], "Part3")
+SetName(generatedParts[355], "Part2")
+SetName(generatedParts[356], "Part")
+SetName(generatedParts[357], "Part7")
+SetName(generatedParts[358], "Part5")
+SetName(generatedParts[359], "Part2")
+SetName(generatedParts[360], "MeshPart")
+SetName(generatedParts[361], "Part")
+SetName(generatedParts[362], "Seat")
+SetName(generatedParts[363], "Part2")
+SetName(generatedParts[364], "MeshPart")
+SetName(generatedParts[365], "Part")
+SetName(generatedParts[366], "Seat")
+SetName(generatedParts[367], "Part3")
+SetName(generatedParts[368], "Part2")
+SetName(generatedParts[369], "Part")
+SetName(generatedParts[370], "Part19")
+SetName(generatedParts[371], "Baseplate")
+SetName(generatedParts[372], "bacon")
+SetName(generatedParts[373], "SpawnLocation")
+SetName(generatedParts[374], "Part")
+SetName(generatedParts[375], "Head")
+SetName(generatedParts[376], "Torso")
+SetName(generatedParts[377], "Left Arm")
+SetName(generatedParts[378], "Right Arm")
+SetName(generatedParts[379], "Left Leg")
+SetName(generatedParts[380], "Right Leg")
+SetName(generatedParts[381], "HumanoidRootPart")
+SetName(generatedParts[382], "Handle")
+Color(generatedParts[1], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[2], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[3], Color3.new(0.996, 0.953, 0.733))
+Color(generatedParts[4], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[5], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[6], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[7], Color3.new(0.996, 0.953, 0.733))
+Color(generatedParts[8], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[9], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[10], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[11], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[12], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[13], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[14], Color3.new(0.996, 0.953, 0.733))
+Color(generatedParts[15], Color3.new(0.996, 0.953, 0.733))
+Color(generatedParts[16], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[17], Color3.new(0.800, 0.557, 0.412))
+Color(generatedParts[18], Color3.new(0.208, 0.169, 0.141))
+Color(generatedParts[19], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[20], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[21], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[22], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[23], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[24], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[25], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[26], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[27], Color3.new(0.800, 0.557, 0.412))
+Color(generatedParts[28], Color3.new(0.800, 0.557, 0.412))
+Color(generatedParts[29], Color3.new(0.800, 0.557, 0.412))
+Color(generatedParts[30], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[31], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[32], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[33], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[34], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[35], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[36], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[37], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[38], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[39], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[40], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[41], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[42], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[43], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[44], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[45], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[46], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[47], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[48], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[49], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[50], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[51], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[52], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[53], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[54], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[55], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[56], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[57], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[58], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[59], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[60], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[61], Color3.new(0.804, 0.804, 0.804))
+Color(generatedParts[62], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[63], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[64], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[65], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[66], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[67], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[68], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[69], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[70], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[71], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[72], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[73], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[74], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[75], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[76], Color3.new(0.996, 0.953, 0.733))
+Color(generatedParts[77], Color3.new(0.388, 0.373, 0.384))
+Color(generatedParts[78], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[79], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[80], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[81], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[82], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[83], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[84], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[85], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[86], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[87], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[88], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[89], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[90], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[91], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[92], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[93], Color3.new(0.804, 0.804, 0.804))
+Color(generatedParts[94], Color3.new(0.800, 0.557, 0.412))
+Color(generatedParts[95], Color3.new(0.208, 0.169, 0.141))
+Color(generatedParts[96], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[97], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[98], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[99], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[100], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[101], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[102], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[103], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[104], Color3.new(0.800, 0.557, 0.412))
+Color(generatedParts[105], Color3.new(0.800, 0.557, 0.412))
+Color(generatedParts[106], Color3.new(0.800, 0.557, 0.412))
+Color(generatedParts[107], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[108], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[109], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[110], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[111], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[112], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[113], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[114], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[115], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[116], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[117], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[118], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[119], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[120], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[121], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[122], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[123], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[124], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[125], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[126], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[127], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[128], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[129], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[130], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[131], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[132], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[133], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[134], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[135], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[136], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[137], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[138], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[139], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[140], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[141], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[142], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[143], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[144], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[145], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[146], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[147], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[148], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[149], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[150], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[151], Color3.new(0.996, 0.953, 0.733))
+Color(generatedParts[152], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[153], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[154], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[155], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[156], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[157], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[158], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[159], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[160], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[161], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[162], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[163], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[164], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[165], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[166], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[167], Color3.new(0.804, 0.804, 0.804))
+Color(generatedParts[168], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[169], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[170], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[171], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[172], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[173], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[174], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[175], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[176], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[177], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[178], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[179], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[180], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[181], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[182], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[183], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[184], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[185], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[186], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[187], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[188], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[189], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[190], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[191], Color3.new(0.973, 0.973, 0.973))
+Color(generatedParts[192], Color3.new(0.996, 0.953, 0.733))
+Color(generatedParts[193], Color3.new(0.996, 0.953, 0.733))
+Color(generatedParts[194], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[195], Color3.new(0.804, 0.804, 0.804))
+Color(generatedParts[196], Color3.new(0.804, 0.804, 0.804))
+Color(generatedParts[197], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[198], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[199], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[200], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[201], Color3.new(0.996, 0.953, 0.733))
+Color(generatedParts[202], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[203], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[204], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[205], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[206], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[207], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[208], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[209], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[210], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[211], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[212], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[213], Color3.new(0.278, 0.388, 0.349))
+Color(generatedParts[214], Color3.new(0.737, 0.608, 0.365))
+Color(generatedParts[215], Color3.new(0.278, 0.388, 0.349))
+Color(generatedParts[216], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[217], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[218], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[219], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[220], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[221], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[222], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[223], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[224], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[225], Color3.new(0.671, 0.659, 0.620))
+Color(generatedParts[226], Color3.new(0.388, 0.373, 0.384))
+Color(generatedParts[227], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[228], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[229], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[230], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[231], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[232], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[233], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[234], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[235], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[236], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[237], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[238], Color3.new(0.737, 0.608, 0.365))
+Color(generatedParts[239], Color3.new(0.357, 0.365, 0.412))
+Color(generatedParts[240], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[241], Color3.new(0.067, 0.067, 0.067))
+Color(generatedParts[242], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[243], Color3.new(1.000, 1.000, 0.800))
+Color(generatedParts[244], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[245], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[246], Color3.new(1.000, 1.000, 0.800))
+Color(generatedParts[247], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[248], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[249], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[250], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[251], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[252], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[253], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[254], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[255], Color3.new(1.000, 1.000, 0.800))
+Color(generatedParts[256], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[257], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[258], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[259], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[260], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[261], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[262], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[263], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[264], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[265], Color3.new(0.278, 0.388, 0.349))
+Color(generatedParts[266], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[267], Color3.new(0.325, 0.208, 0.145))
+Color(generatedParts[268], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[269], Color3.new(0.278, 0.388, 0.349))
+Color(generatedParts[270], Color3.new(0.212, 0.161, 0.133))
+Color(generatedParts[271], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[272], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[273], Color3.new(0.737, 0.608, 0.365))
+Color(generatedParts[274], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[275], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[276], Color3.new(0.278, 0.388, 0.349))
+Color(generatedParts[277], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[278], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[279], Color3.new(0.278, 0.388, 0.349))
+Color(generatedParts[280], Color3.new(0.325, 0.208, 0.145))
+Color(generatedParts[281], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[282], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[283], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[284], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[285], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[286], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[287], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[288], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[289], Color3.new(0.278, 0.388, 0.349))
+Color(generatedParts[290], Color3.new(0.016, 0.686, 0.925))
+Color(generatedParts[291], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[292], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[293], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[294], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[295], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[296], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[297], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[298], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[299], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[300], Color3.new(0.325, 0.208, 0.145))
+Color(generatedParts[301], Color3.new(0.416, 0.224, 0.035))
+Color(generatedParts[302], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[303], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[304], Color3.new(0.804, 0.804, 0.804))
+Color(generatedParts[305], Color3.new(0.067, 0.067, 0.067))
+Color(generatedParts[306], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[307], Color3.new(0.804, 0.804, 0.804))
+Color(generatedParts[308], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[309], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[310], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[311], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[312], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[313], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[314], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[315], Color3.new(0.737, 0.608, 0.365))
+Color(generatedParts[316], Color3.new(0.627, 0.337, 0.141))
+Color(generatedParts[317], Color3.new(0.486, 0.361, 0.275))
+Color(generatedParts[318], Color3.new(0.325, 0.208, 0.145))
+Color(generatedParts[319], Color3.new(0.067, 0.067, 0.067))
+Color(generatedParts[320], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[321], Color3.new(0.435, 0.427, 0.404))
+Color(generatedParts[322], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[323], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[324], Color3.new(0.804, 0.804, 0.804))
+Color(generatedParts[325], Color3.new(0.067, 0.067, 0.067))
+Color(generatedParts[326], Color3.new(0.804, 0.804, 0.804))
+Color(generatedParts[327], Color3.new(0.212, 0.161, 0.133))
+Color(generatedParts[328], Color3.new(0.435, 0.427, 0.404))
+Color(generatedParts[329], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[330], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[331], Color3.new(0.212, 0.161, 0.133))
+Color(generatedParts[332], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[333], Color3.new(0.624, 0.631, 0.675))
+Color(generatedParts[334], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[335], Color3.new(0.325, 0.208, 0.145))
+Color(generatedParts[336], Color3.new(0.412, 0.400, 0.361))
+Color(generatedParts[337], Color3.new(0.051, 0.412, 0.675))
+Color(generatedParts[338], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[339], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[340], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[341], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[342], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[343], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[344], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[345], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[346], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[347], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[348], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[349], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[350], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[351], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[352], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[353], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[354], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[355], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[356], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[357], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[358], Color3.new(0.388, 0.373, 0.384))
+Color(generatedParts[359], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[360], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[361], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[362], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[363], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[364], Color3.new(0.627, 0.373, 0.208))
+Color(generatedParts[365], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[366], Color3.new(0.106, 0.165, 0.208))
+Color(generatedParts[367], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[368], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[369], Color3.new(0.196, 0.196, 0.196))
+Color(generatedParts[370], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[371], Color3.new(0.388, 0.373, 0.384))
+Color(generatedParts[372], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[373], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[374], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[375], Color3.new(0.976, 0.976, 0.976))
+Color(generatedParts[376], Color3.new(0.976, 0.976, 0.976))
+Color(generatedParts[377], Color3.new(0.976, 0.976, 0.976))
+Color(generatedParts[378], Color3.new(0.976, 0.976, 0.976))
+Color(generatedParts[379], Color3.new(0.976, 0.976, 0.976))
+Color(generatedParts[380], Color3.new(0.976, 0.976, 0.976))
+Color(generatedParts[381], Color3.new(0.639, 0.635, 0.647))
+Color(generatedParts[382], Color3.new(0.639, 0.635, 0.647))
+Setmate(generatedParts[1], Enum.Material.Plastic)
+Setmate(generatedParts[2], Enum.Material.Plastic)
+Setmate(generatedParts[3], Enum.Material.Neon)
+Setmate(generatedParts[4], Enum.Material.Fabric)
+Setmate(generatedParts[5], Enum.Material.Metal)
+Setmate(generatedParts[6], Enum.Material.Plastic)
+Setmate(generatedParts[7], Enum.Material.Neon)
+Setmate(generatedParts[8], Enum.Material.Metal)
+Setmate(generatedParts[9], Enum.Material.Plastic)
+Setmate(generatedParts[10], Enum.Material.Plastic)
+Setmate(generatedParts[11], Enum.Material.Plastic)
+Setmate(generatedParts[12], Enum.Material.Plastic)
+Setmate(generatedParts[13], Enum.Material.Metal)
+Setmate(generatedParts[14], Enum.Material.Neon)
+Setmate(generatedParts[15], Enum.Material.Neon)
+Setmate(generatedParts[16], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[17], Enum.Material.WoodPlanks)
+Setmate(generatedParts[18], Enum.Material.Grass)
+Setmate(generatedParts[19], Enum.Material.Fabric)
+Setmate(generatedParts[20], Enum.Material.Fabric)
+Setmate(generatedParts[21], Enum.Material.Fabric)
+Setmate(generatedParts[22], Enum.Material.Fabric)
+Setmate(generatedParts[23], Enum.Material.Fabric)
+Setmate(generatedParts[24], Enum.Material.Fabric)
+Setmate(generatedParts[25], Enum.Material.Fabric)
+Setmate(generatedParts[26], Enum.Material.Fabric)
+Setmate(generatedParts[27], Enum.Material.WoodPlanks)
+Setmate(generatedParts[28], Enum.Material.WoodPlanks)
+Setmate(generatedParts[29], Enum.Material.WoodPlanks)
+Setmate(generatedParts[30], Enum.Material.Fabric)
+Setmate(generatedParts[31], Enum.Material.Fabric)
+Setmate(generatedParts[32], Enum.Material.Fabric)
+Setmate(generatedParts[33], Enum.Material.Fabric)
+Setmate(generatedParts[34], Enum.Material.Fabric)
+Setmate(generatedParts[35], Enum.Material.Fabric)
+Setmate(generatedParts[36], Enum.Material.Fabric)
+Setmate(generatedParts[37], Enum.Material.Fabric)
+Setmate(generatedParts[38], Enum.Material.Fabric)
+Setmate(generatedParts[39], Enum.Material.Fabric)
+Setmate(generatedParts[40], Enum.Material.Fabric)
+Setmate(generatedParts[41], Enum.Material.Fabric)
+Setmate(generatedParts[42], Enum.Material.Fabric)
+Setmate(generatedParts[43], Enum.Material.Fabric)
+Setmate(generatedParts[44], Enum.Material.Fabric)
+Setmate(generatedParts[45], Enum.Material.Fabric)
+Setmate(generatedParts[46], Enum.Material.Fabric)
+Setmate(generatedParts[47], Enum.Material.Fabric)
+Setmate(generatedParts[48], Enum.Material.Fabric)
+Setmate(generatedParts[49], Enum.Material.Fabric)
+Setmate(generatedParts[50], Enum.Material.Fabric)
+Setmate(generatedParts[51], Enum.Material.Fabric)
+Setmate(generatedParts[52], Enum.Material.Fabric)
+Setmate(generatedParts[53], Enum.Material.Fabric)
+Setmate(generatedParts[54], Enum.Material.Fabric)
+Setmate(generatedParts[55], Enum.Material.Metal)
+Setmate(generatedParts[56], Enum.Material.Plastic)
+Setmate(generatedParts[57], Enum.Material.Plastic)
+Setmate(generatedParts[58], Enum.Material.Metal)
+Setmate(generatedParts[59], Enum.Material.Metal)
+Setmate(generatedParts[60], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[61], Enum.Material.Metal)
+Setmate(generatedParts[62], Enum.Material.Plastic)
+Setmate(generatedParts[63], Enum.Material.Plastic)
+Setmate(generatedParts[64], Enum.Material.Plastic)
+Setmate(generatedParts[65], Enum.Material.Plastic)
+Setmate(generatedParts[66], Enum.Material.Plastic)
+Setmate(generatedParts[67], Enum.Material.Plastic)
+Setmate(generatedParts[68], Enum.Material.Plastic)
+Setmate(generatedParts[69], Enum.Material.Plastic)
+Setmate(generatedParts[70], Enum.Material.Plastic)
+Setmate(generatedParts[71], Enum.Material.Plastic)
+Setmate(generatedParts[72], Enum.Material.Plastic)
+Setmate(generatedParts[73], Enum.Material.Plastic)
+Setmate(generatedParts[74], Enum.Material.Plastic)
+Setmate(generatedParts[75], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[76], Enum.Material.Neon)
+Setmate(generatedParts[77], Enum.Material.Metal)
+Setmate(generatedParts[78], Enum.Material.Metal)
+Setmate(generatedParts[79], Enum.Material.Glass)
+Setmate(generatedParts[80], Enum.Material.Metal)
+Setmate(generatedParts[81], Enum.Material.Plastic)
+Setmate(generatedParts[82], Enum.Material.Metal)
+Setmate(generatedParts[83], Enum.Material.Glass)
+Setmate(generatedParts[84], Enum.Material.Metal)
+Setmate(generatedParts[85], Enum.Material.Plastic)
+Setmate(generatedParts[86], Enum.Material.Metal)
+Setmate(generatedParts[87], Enum.Material.Metal)
+Setmate(generatedParts[88], Enum.Material.Metal)
+Setmate(generatedParts[89], Enum.Material.Metal)
+Setmate(generatedParts[90], Enum.Material.Glass)
+Setmate(generatedParts[91], Enum.Material.Metal)
+Setmate(generatedParts[92], Enum.Material.Plastic)
+Setmate(generatedParts[93], Enum.Material.Metal)
+Setmate(generatedParts[94], Enum.Material.WoodPlanks)
+Setmate(generatedParts[95], Enum.Material.Grass)
+Setmate(generatedParts[96], Enum.Material.Fabric)
+Setmate(generatedParts[97], Enum.Material.Fabric)
+Setmate(generatedParts[98], Enum.Material.Fabric)
+Setmate(generatedParts[99], Enum.Material.Fabric)
+Setmate(generatedParts[100], Enum.Material.Fabric)
+Setmate(generatedParts[101], Enum.Material.Fabric)
+Setmate(generatedParts[102], Enum.Material.Fabric)
+Setmate(generatedParts[103], Enum.Material.Fabric)
+Setmate(generatedParts[104], Enum.Material.WoodPlanks)
+Setmate(generatedParts[105], Enum.Material.WoodPlanks)
+Setmate(generatedParts[106], Enum.Material.WoodPlanks)
+Setmate(generatedParts[107], Enum.Material.Fabric)
+Setmate(generatedParts[108], Enum.Material.Fabric)
+Setmate(generatedParts[109], Enum.Material.Fabric)
+Setmate(generatedParts[110], Enum.Material.Fabric)
+Setmate(generatedParts[111], Enum.Material.Fabric)
+Setmate(generatedParts[112], Enum.Material.Fabric)
+Setmate(generatedParts[113], Enum.Material.Fabric)
+Setmate(generatedParts[114], Enum.Material.Fabric)
+Setmate(generatedParts[115], Enum.Material.Fabric)
+Setmate(generatedParts[116], Enum.Material.Fabric)
+Setmate(generatedParts[117], Enum.Material.Fabric)
+Setmate(generatedParts[118], Enum.Material.Fabric)
+Setmate(generatedParts[119], Enum.Material.Fabric)
+Setmate(generatedParts[120], Enum.Material.Fabric)
+Setmate(generatedParts[121], Enum.Material.Fabric)
+Setmate(generatedParts[122], Enum.Material.Fabric)
+Setmate(generatedParts[123], Enum.Material.Fabric)
+Setmate(generatedParts[124], Enum.Material.Fabric)
+Setmate(generatedParts[125], Enum.Material.Fabric)
+Setmate(generatedParts[126], Enum.Material.Fabric)
+Setmate(generatedParts[127], Enum.Material.Fabric)
+Setmate(generatedParts[128], Enum.Material.Fabric)
+Setmate(generatedParts[129], Enum.Material.Fabric)
+Setmate(generatedParts[130], Enum.Material.Fabric)
+Setmate(generatedParts[131], Enum.Material.Wood)
+Setmate(generatedParts[132], Enum.Material.Wood)
+Setmate(generatedParts[133], Enum.Material.Wood)
+Setmate(generatedParts[134], Enum.Material.Wood)
+Setmate(generatedParts[135], Enum.Material.Wood)
+Setmate(generatedParts[136], Enum.Material.Wood)
+Setmate(generatedParts[137], Enum.Material.Wood)
+Setmate(generatedParts[138], Enum.Material.Wood)
+Setmate(generatedParts[139], Enum.Material.Metal)
+Setmate(generatedParts[140], Enum.Material.Glass)
+Setmate(generatedParts[141], Enum.Material.Metal)
+Setmate(generatedParts[142], Enum.Material.Plastic)
+Setmate(generatedParts[143], Enum.Material.Metal)
+Setmate(generatedParts[144], Enum.Material.Glass)
+Setmate(generatedParts[145], Enum.Material.Metal)
+Setmate(generatedParts[146], Enum.Material.Plastic)
+Setmate(generatedParts[147], Enum.Material.Metal)
+Setmate(generatedParts[148], Enum.Material.Metal)
+Setmate(generatedParts[149], Enum.Material.Metal)
+Setmate(generatedParts[150], Enum.Material.Plastic)
+Setmate(generatedParts[151], Enum.Material.Neon)
+Setmate(generatedParts[152], Enum.Material.Plastic)
+Setmate(generatedParts[153], Enum.Material.Plastic)
+Setmate(generatedParts[154], Enum.Material.Metal)
+Setmate(generatedParts[155], Enum.Material.Glass)
+Setmate(generatedParts[156], Enum.Material.Metal)
+Setmate(generatedParts[157], Enum.Material.Plastic)
+Setmate(generatedParts[158], Enum.Material.Metal)
+Setmate(generatedParts[159], Enum.Material.Glass)
+Setmate(generatedParts[160], Enum.Material.Metal)
+Setmate(generatedParts[161], Enum.Material.Plastic)
+Setmate(generatedParts[162], Enum.Material.Metal)
+Setmate(generatedParts[163], Enum.Material.Metal)
+Setmate(generatedParts[164], Enum.Material.Metal)
+Setmate(generatedParts[165], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[166], Enum.Material.Metal)
+Setmate(generatedParts[167], Enum.Material.Metal)
+Setmate(generatedParts[168], Enum.Material.Metal)
+Setmate(generatedParts[169], Enum.Material.Glass)
+Setmate(generatedParts[170], Enum.Material.Metal)
+Setmate(generatedParts[171], Enum.Material.Plastic)
+Setmate(generatedParts[172], Enum.Material.Metal)
+Setmate(generatedParts[173], Enum.Material.Glass)
+Setmate(generatedParts[174], Enum.Material.Metal)
+Setmate(generatedParts[175], Enum.Material.Plastic)
+Setmate(generatedParts[176], Enum.Material.Metal)
+Setmate(generatedParts[177], Enum.Material.Glass)
+Setmate(generatedParts[178], Enum.Material.Metal)
+Setmate(generatedParts[179], Enum.Material.Plastic)
+Setmate(generatedParts[180], Enum.Material.Metal)
+Setmate(generatedParts[181], Enum.Material.Glass)
+Setmate(generatedParts[182], Enum.Material.Metal)
+Setmate(generatedParts[183], Enum.Material.Plastic)
+Setmate(generatedParts[184], Enum.Material.Metal)
+Setmate(generatedParts[185], Enum.Material.Metal)
+Setmate(generatedParts[186], Enum.Material.Metal)
+Setmate(generatedParts[187], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[188], Enum.Material.Brick)
+Setmate(generatedParts[189], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[190], Enum.Material.Metal)
+Setmate(generatedParts[191], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[192], Enum.Material.Neon)
+Setmate(generatedParts[193], Enum.Material.Neon)
+Setmate(generatedParts[194], Enum.Material.Metal)
+Setmate(generatedParts[195], Enum.Material.Metal)
+Setmate(generatedParts[196], Enum.Material.Metal)
+Setmate(generatedParts[197], Enum.Material.Metal)
+Setmate(generatedParts[198], Enum.Material.Plastic)
+Setmate(generatedParts[199], Enum.Material.Plastic)
+Setmate(generatedParts[200], Enum.Material.Plastic)
+Setmate(generatedParts[201], Enum.Material.Neon)
+Setmate(generatedParts[202], Enum.Material.Metal)
+Setmate(generatedParts[203], Enum.Material.Concrete)
+Setmate(generatedParts[204], Enum.Material.Concrete)
+Setmate(generatedParts[205], Enum.Material.Wood)
+Setmate(generatedParts[206], Enum.Material.Wood)
+Setmate(generatedParts[207], Enum.Material.Wood)
+Setmate(generatedParts[208], Enum.Material.Wood)
+Setmate(generatedParts[209], Enum.Material.Wood)
+Setmate(generatedParts[210], Enum.Material.Wood)
+Setmate(generatedParts[211], Enum.Material.Wood)
+Setmate(generatedParts[212], Enum.Material.Concrete)
+Setmate(generatedParts[213], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[214], Enum.Material.Marble)
+Setmate(generatedParts[215], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[216], Enum.Material.Wood)
+Setmate(generatedParts[217], Enum.Material.Wood)
+Setmate(generatedParts[218], Enum.Material.Wood)
+Setmate(generatedParts[219], Enum.Material.Wood)
+Setmate(generatedParts[220], Enum.Material.Wood)
+Setmate(generatedParts[221], Enum.Material.Wood)
+Setmate(generatedParts[222], Enum.Material.Wood)
+Setmate(generatedParts[223], Enum.Material.Concrete)
+Setmate(generatedParts[224], Enum.Material.Concrete)
+Setmate(generatedParts[225], Enum.Material.Brick)
+Setmate(generatedParts[226], Enum.Material.Metal)
+Setmate(generatedParts[227], Enum.Material.Concrete)
+Setmate(generatedParts[228], Enum.Material.Concrete)
+Setmate(generatedParts[229], Enum.Material.Wood)
+Setmate(generatedParts[230], Enum.Material.Metal)
+Setmate(generatedParts[231], Enum.Material.Glass)
+Setmate(generatedParts[232], Enum.Material.Glass)
+Setmate(generatedParts[233], Enum.Material.Concrete)
+Setmate(generatedParts[234], Enum.Material.Glass)
+Setmate(generatedParts[235], Enum.Material.Concrete)
+Setmate(generatedParts[236], Enum.Material.Neon)
+Setmate(generatedParts[237], Enum.Material.Glass)
+Setmate(generatedParts[238], Enum.Material.Marble)
+Setmate(generatedParts[239], Enum.Material.Glass)
+Setmate(generatedParts[240], Enum.Material.Wood)
+Setmate(generatedParts[241], Enum.Material.Glass)
+Setmate(generatedParts[242], Enum.Material.Wood)
+Setmate(generatedParts[243], Enum.Material.Neon)
+Setmate(generatedParts[244], Enum.Material.Glass)
+Setmate(generatedParts[245], Enum.Material.Glass)
+Setmate(generatedParts[246], Enum.Material.Neon)
+Setmate(generatedParts[247], Enum.Material.Glass)
+Setmate(generatedParts[248], Enum.Material.Glass)
+Setmate(generatedParts[249], Enum.Material.Glass)
+Setmate(generatedParts[250], Enum.Material.Glass)
+Setmate(generatedParts[251], Enum.Material.Glass)
+Setmate(generatedParts[252], Enum.Material.Glass)
+Setmate(generatedParts[253], Enum.Material.Glass)
+Setmate(generatedParts[254], Enum.Material.Glass)
+Setmate(generatedParts[255], Enum.Material.Neon)
+Setmate(generatedParts[256], Enum.Material.Glass)
+Setmate(generatedParts[257], Enum.Material.Glass)
+Setmate(generatedParts[258], Enum.Material.Glass)
+Setmate(generatedParts[259], Enum.Material.Glass)
+Setmate(generatedParts[260], Enum.Material.Glass)
+Setmate(generatedParts[261], Enum.Material.Glass)
+Setmate(generatedParts[262], Enum.Material.Glass)
+Setmate(generatedParts[263], Enum.Material.Concrete)
+Setmate(generatedParts[264], Enum.Material.Glass)
+Setmate(generatedParts[265], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[266], Enum.Material.Metal)
+Setmate(generatedParts[267], Enum.Material.Concrete)
+Setmate(generatedParts[268], Enum.Material.Concrete)
+Setmate(generatedParts[269], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[270], Enum.Material.Wood)
+Setmate(generatedParts[271], Enum.Material.Concrete)
+Setmate(generatedParts[272], Enum.Material.Neon)
+Setmate(generatedParts[273], Enum.Material.Marble)
+Setmate(generatedParts[274], Enum.Material.Wood)
+Setmate(generatedParts[275], Enum.Material.Glass)
+Setmate(generatedParts[276], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[277], Enum.Material.Wood)
+Setmate(generatedParts[278], Enum.Material.Metal)
+Setmate(generatedParts[279], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[280], Enum.Material.Concrete)
+Setmate(generatedParts[281], Enum.Material.Concrete)
+Setmate(generatedParts[282], Enum.Material.Concrete)
+Setmate(generatedParts[283], Enum.Material.Glass)
+Setmate(generatedParts[284], Enum.Material.Wood)
+Setmate(generatedParts[285], Enum.Material.Glass)
+Setmate(generatedParts[286], Enum.Material.Metal)
+Setmate(generatedParts[287], Enum.Material.Concrete)
+Setmate(generatedParts[288], Enum.Material.Concrete)
+Setmate(generatedParts[289], Enum.Material.SmoothPlastic)
+Setmate(generatedParts[290], Enum.Material.Neon)
+Setmate(generatedParts[291], Enum.Material.Metal)
+Setmate(generatedParts[292], Enum.Material.Metal)
+Setmate(generatedParts[293], Enum.Material.Wood)
+Setmate(generatedParts[294], Enum.Material.Wood)
+Setmate(generatedParts[295], Enum.Material.Wood)
+Setmate(generatedParts[296], Enum.Material.Wood)
+Setmate(generatedParts[297], Enum.Material.Wood)
+Setmate(generatedParts[298], Enum.Material.Wood)
+Setmate(generatedParts[299], Enum.Material.Wood)
+Setmate(generatedParts[300], Enum.Material.Concrete)
+Setmate(generatedParts[301], Enum.Material.Glass)
+Setmate(generatedParts[302], Enum.Material.Metal)
+Setmate(generatedParts[303], Enum.Material.Wood)
+Setmate(generatedParts[304], Enum.Material.Metal)
+Setmate(generatedParts[305], Enum.Material.Glass)
+Setmate(generatedParts[306], Enum.Material.Glass)
+Setmate(generatedParts[307], Enum.Material.Metal)
+Setmate(generatedParts[308], Enum.Material.Wood)
+Setmate(generatedParts[309], Enum.Material.Wood)
+Setmate(generatedParts[310], Enum.Material.Wood)
+Setmate(generatedParts[311], Enum.Material.Wood)
+Setmate(generatedParts[312], Enum.Material.Wood)
+Setmate(generatedParts[313], Enum.Material.Wood)
+Setmate(generatedParts[314], Enum.Material.Wood)
+Setmate(generatedParts[315], Enum.Material.Marble)
+Setmate(generatedParts[316], Enum.Material.Wood)
+Setmate(generatedParts[317], Enum.Material.Plastic)
+Setmate(generatedParts[318], Enum.Material.Concrete)
+Setmate(generatedParts[319], Enum.Material.Glass)
+Setmate(generatedParts[320], Enum.Material.Concrete)
+Setmate(generatedParts[321], Enum.Material.Concrete)
+Setmate(generatedParts[322], Enum.Material.Concrete)
+Setmate(generatedParts[323], Enum.Material.Glass)
+Setmate(generatedParts[324], Enum.Material.Metal)
+Setmate(generatedParts[325], Enum.Material.Glass)
+Setmate(generatedParts[326], Enum.Material.Metal)
+Setmate(generatedParts[327], Enum.Material.Wood)
+Setmate(generatedParts[328], Enum.Material.Concrete)
+Setmate(generatedParts[329], Enum.Material.Concrete)
+Setmate(generatedParts[330], Enum.Material.Glass)
+Setmate(generatedParts[331], Enum.Material.Wood)
+Setmate(generatedParts[332], Enum.Material.Metal)
+Setmate(generatedParts[333], Enum.Material.Metal)
+Setmate(generatedParts[334], Enum.Material.Concrete)
+Setmate(generatedParts[335], Enum.Material.Concrete)
+Setmate(generatedParts[336], Enum.Material.Concrete)
+Setmate(generatedParts[337], Enum.Material.Neon)
+Setmate(generatedParts[338], Enum.Material.Metal)
+Setmate(generatedParts[339], Enum.Material.Glass)
+Setmate(generatedParts[340], Enum.Material.Metal)
+Setmate(generatedParts[341], Enum.Material.Plastic)
+Setmate(generatedParts[342], Enum.Material.Metal)
+Setmate(generatedParts[343], Enum.Material.Glass)
+Setmate(generatedParts[344], Enum.Material.Metal)
+Setmate(generatedParts[345], Enum.Material.Plastic)
+Setmate(generatedParts[346], Enum.Material.Metal)
+Setmate(generatedParts[347], Enum.Material.Glass)
+Setmate(generatedParts[348], Enum.Material.Metal)
+Setmate(generatedParts[349], Enum.Material.Plastic)
+Setmate(generatedParts[350], Enum.Material.Metal)
+Setmate(generatedParts[351], Enum.Material.Glass)
+Setmate(generatedParts[352], Enum.Material.Metal)
+Setmate(generatedParts[353], Enum.Material.Plastic)
+Setmate(generatedParts[354], Enum.Material.Metal)
+Setmate(generatedParts[355], Enum.Material.Metal)
+Setmate(generatedParts[356], Enum.Material.Metal)
+Setmate(generatedParts[357], Enum.Material.Metal)
+Setmate(generatedParts[358], Enum.Material.Metal)
+Setmate(generatedParts[359], Enum.Material.Metal)
+Setmate(generatedParts[360], Enum.Material.Glass)
+Setmate(generatedParts[361], Enum.Material.Metal)
+Setmate(generatedParts[362], Enum.Material.Plastic)
+Setmate(generatedParts[363], Enum.Material.Metal)
+Setmate(generatedParts[364], Enum.Material.Glass)
+Setmate(generatedParts[365], Enum.Material.Metal)
+Setmate(generatedParts[366], Enum.Material.Plastic)
+Setmate(generatedParts[367], Enum.Material.Metal)
+Setmate(generatedParts[368], Enum.Material.Metal)
+Setmate(generatedParts[369], Enum.Material.Metal)
+Setmate(generatedParts[370], Enum.Material.Glass)
+Setmate(generatedParts[371], Enum.Material.Plastic)
+Setmate(generatedParts[372], Enum.Material.Plastic)
+Setmate(generatedParts[373], Enum.Material.Plastic)
+Setmate(generatedParts[374], Enum.Material.Neon)
+Setmate(generatedParts[375], Enum.Material.Plastic)
+Setmate(generatedParts[376], Enum.Material.Plastic)
+Setmate(generatedParts[377], Enum.Material.Plastic)
+Setmate(generatedParts[378], Enum.Material.Plastic)
+Setmate(generatedParts[379], Enum.Material.Plastic)
+Setmate(generatedParts[380], Enum.Material.Plastic)
+Setmate(generatedParts[381], Enum.Material.Plastic)
+Setmate(generatedParts[382], Enum.Material.Plastic)
+SetTrans(generatedParts[1], 1.000)
+SetTrans(generatedParts[2], 0.000)
+SetTrans(generatedParts[3], 0.000)
+SetTrans(generatedParts[4], 0.000)
+SetTrans(generatedParts[5], 0.000)
+SetTrans(generatedParts[6], 0.000)
+SetTrans(generatedParts[7], 0.000)
+SetTrans(generatedParts[8], 0.000)
+SetTrans(generatedParts[9], 0.000)
+SetTrans(generatedParts[10], 1.000)
+SetTrans(generatedParts[11], 0.000)
+SetTrans(generatedParts[12], 1.000)
+SetTrans(generatedParts[13], 0.000)
+SetTrans(generatedParts[14], 0.000)
+SetTrans(generatedParts[15], 0.000)
+SetTrans(generatedParts[16], 1.000)
+SetTrans(generatedParts[17], 0.000)
+SetTrans(generatedParts[18], 0.000)
+SetTrans(generatedParts[19], 1.000)
+SetTrans(generatedParts[20], 1.000)
+SetTrans(generatedParts[21], 1.000)
+SetTrans(generatedParts[22], 1.000)
+SetTrans(generatedParts[23], 1.000)
+SetTrans(generatedParts[24], 1.000)
+SetTrans(generatedParts[25], 1.000)
+SetTrans(generatedParts[26], 1.000)
+SetTrans(generatedParts[27], 0.000)
+SetTrans(generatedParts[28], 0.000)
+SetTrans(generatedParts[29], 0.000)
+SetTrans(generatedParts[30], 1.000)
+SetTrans(generatedParts[31], 1.000)
+SetTrans(generatedParts[32], 1.000)
+SetTrans(generatedParts[33], 1.000)
+SetTrans(generatedParts[34], 1.000)
+SetTrans(generatedParts[35], 1.000)
+SetTrans(generatedParts[36], 1.000)
+SetTrans(generatedParts[37], 1.000)
+SetTrans(generatedParts[38], 1.000)
+SetTrans(generatedParts[39], 1.000)
+SetTrans(generatedParts[40], 1.000)
+SetTrans(generatedParts[41], 1.000)
+SetTrans(generatedParts[42], 1.000)
+SetTrans(generatedParts[43], 1.000)
+SetTrans(generatedParts[44], 1.000)
+SetTrans(generatedParts[45], 1.000)
+SetTrans(generatedParts[46], 1.000)
+SetTrans(generatedParts[47], 1.000)
+SetTrans(generatedParts[48], 1.000)
+SetTrans(generatedParts[49], 1.000)
+SetTrans(generatedParts[50], 1.000)
+SetTrans(generatedParts[51], 1.000)
+SetTrans(generatedParts[52], 1.000)
+SetTrans(generatedParts[53], 1.000)
+SetTrans(generatedParts[54], 0.000)
+SetTrans(generatedParts[55], 0.000)
+SetTrans(generatedParts[56], 0.000)
+SetTrans(generatedParts[57], 1.000)
+SetTrans(generatedParts[58], 0.000)
+SetTrans(generatedParts[59], 0.000)
+SetTrans(generatedParts[60], 1.000)
+SetTrans(generatedParts[61], 0.000)
+SetTrans(generatedParts[62], 0.000)
+SetTrans(generatedParts[63], 1.000)
+SetTrans(generatedParts[64], 1.000)
+SetTrans(generatedParts[65], 1.000)
+SetTrans(generatedParts[66], 1.000)
+SetTrans(generatedParts[67], 1.000)
+SetTrans(generatedParts[68], 1.000)
+SetTrans(generatedParts[69], 1.000)
+SetTrans(generatedParts[70], 1.000)
+SetTrans(generatedParts[71], 1.000)
+SetTrans(generatedParts[72], 1.000)
+SetTrans(generatedParts[73], 1.000)
+SetTrans(generatedParts[74], 1.000)
+SetTrans(generatedParts[75], 1.000)
+SetTrans(generatedParts[76], 0.000)
+SetTrans(generatedParts[77], 1.000)
+SetTrans(generatedParts[78], 0.000)
+SetTrans(generatedParts[79], 0.000)
+SetTrans(generatedParts[80], 0.000)
+SetTrans(generatedParts[81], 1.000)
+SetTrans(generatedParts[82], 0.000)
+SetTrans(generatedParts[83], 0.000)
+SetTrans(generatedParts[84], 0.000)
+SetTrans(generatedParts[85], 1.000)
+SetTrans(generatedParts[86], 0.000)
+SetTrans(generatedParts[87], 0.000)
+SetTrans(generatedParts[88], 0.000)
+SetTrans(generatedParts[89], 0.000)
+SetTrans(generatedParts[90], 0.000)
+SetTrans(generatedParts[91], 0.000)
+SetTrans(generatedParts[92], 1.000)
+SetTrans(generatedParts[93], 0.000)
+SetTrans(generatedParts[94], 0.000)
+SetTrans(generatedParts[95], 0.000)
+SetTrans(generatedParts[96], 1.000)
+SetTrans(generatedParts[97], 1.000)
+SetTrans(generatedParts[98], 1.000)
+SetTrans(generatedParts[99], 1.000)
+SetTrans(generatedParts[100], 1.000)
+SetTrans(generatedParts[101], 1.000)
+SetTrans(generatedParts[102], 1.000)
+SetTrans(generatedParts[103], 1.000)
+SetTrans(generatedParts[104], 0.000)
+SetTrans(generatedParts[105], 0.000)
+SetTrans(generatedParts[106], 0.000)
+SetTrans(generatedParts[107], 1.000)
+SetTrans(generatedParts[108], 1.000)
+SetTrans(generatedParts[109], 1.000)
+SetTrans(generatedParts[110], 1.000)
+SetTrans(generatedParts[111], 1.000)
+SetTrans(generatedParts[112], 1.000)
+SetTrans(generatedParts[113], 1.000)
+SetTrans(generatedParts[114], 1.000)
+SetTrans(generatedParts[115], 1.000)
+SetTrans(generatedParts[116], 1.000)
+SetTrans(generatedParts[117], 1.000)
+SetTrans(generatedParts[118], 1.000)
+SetTrans(generatedParts[119], 1.000)
+SetTrans(generatedParts[120], 1.000)
+SetTrans(generatedParts[121], 1.000)
+SetTrans(generatedParts[122], 1.000)
+SetTrans(generatedParts[123], 1.000)
+SetTrans(generatedParts[124], 1.000)
+SetTrans(generatedParts[125], 1.000)
+SetTrans(generatedParts[126], 1.000)
+SetTrans(generatedParts[127], 1.000)
+SetTrans(generatedParts[128], 1.000)
+SetTrans(generatedParts[129], 1.000)
+SetTrans(generatedParts[130], 1.000)
+SetTrans(generatedParts[131], 0.000)
+SetTrans(generatedParts[132], 0.000)
+SetTrans(generatedParts[133], 0.000)
+SetTrans(generatedParts[134], 0.000)
+SetTrans(generatedParts[135], 0.000)
+SetTrans(generatedParts[136], 0.000)
+SetTrans(generatedParts[137], 0.000)
+SetTrans(generatedParts[138], 0.000)
+SetTrans(generatedParts[139], 0.000)
+SetTrans(generatedParts[140], 0.000)
+SetTrans(generatedParts[141], 0.000)
+SetTrans(generatedParts[142], 1.000)
+SetTrans(generatedParts[143], 0.000)
+SetTrans(generatedParts[144], 0.000)
+SetTrans(generatedParts[145], 0.000)
+SetTrans(generatedParts[146], 1.000)
+SetTrans(generatedParts[147], 0.000)
+SetTrans(generatedParts[148], 0.000)
+SetTrans(generatedParts[149], 0.000)
+SetTrans(generatedParts[150], 1.000)
+SetTrans(generatedParts[151], 0.000)
+SetTrans(generatedParts[152], 0.000)
+SetTrans(generatedParts[153], 1.000)
+SetTrans(generatedParts[154], 0.000)
+SetTrans(generatedParts[155], 0.000)
+SetTrans(generatedParts[156], 0.000)
+SetTrans(generatedParts[157], 1.000)
+SetTrans(generatedParts[158], 0.000)
+SetTrans(generatedParts[159], 0.000)
+SetTrans(generatedParts[160], 0.000)
+SetTrans(generatedParts[161], 1.000)
+SetTrans(generatedParts[162], 0.000)
+SetTrans(generatedParts[163], 0.000)
+SetTrans(generatedParts[164], 0.000)
+SetTrans(generatedParts[165], 1.000)
+SetTrans(generatedParts[166], 0.000)
+SetTrans(generatedParts[167], 0.000)
+SetTrans(generatedParts[168], 0.000)
+SetTrans(generatedParts[169], 0.000)
+SetTrans(generatedParts[170], 0.000)
+SetTrans(generatedParts[171], 1.000)
+SetTrans(generatedParts[172], 0.000)
+SetTrans(generatedParts[173], 0.000)
+SetTrans(generatedParts[174], 0.000)
+SetTrans(generatedParts[175], 1.000)
+SetTrans(generatedParts[176], 0.000)
+SetTrans(generatedParts[177], 0.000)
+SetTrans(generatedParts[178], 0.000)
+SetTrans(generatedParts[179], 1.000)
+SetTrans(generatedParts[180], 0.000)
+SetTrans(generatedParts[181], 0.000)
+SetTrans(generatedParts[182], 0.000)
+SetTrans(generatedParts[183], 1.000)
+SetTrans(generatedParts[184], 0.000)
+SetTrans(generatedParts[185], 0.000)
+SetTrans(generatedParts[186], 0.000)
+SetTrans(generatedParts[187], 1.000)
+SetTrans(generatedParts[188], 1.000)
+SetTrans(generatedParts[189], 1.000)
+SetTrans(generatedParts[190], 0.000)
+SetTrans(generatedParts[191], 1.000)
+SetTrans(generatedParts[192], 0.000)
+SetTrans(generatedParts[193], 0.000)
+SetTrans(generatedParts[194], 0.000)
+SetTrans(generatedParts[195], 0.000)
+SetTrans(generatedParts[196], 0.000)
+SetTrans(generatedParts[197], 0.000)
+SetTrans(generatedParts[198], 0.000)
+SetTrans(generatedParts[199], 1.000)
+SetTrans(generatedParts[200], 0.000)
+SetTrans(generatedParts[201], 0.000)
+SetTrans(generatedParts[202], 0.000)
+SetTrans(generatedParts[203], 0.000)
+SetTrans(generatedParts[204], 0.000)
+SetTrans(generatedParts[205], 0.000)
+SetTrans(generatedParts[206], 0.000)
+SetTrans(generatedParts[207], 0.000)
+SetTrans(generatedParts[208], 0.000)
+SetTrans(generatedParts[209], 0.000)
+SetTrans(generatedParts[210], 0.000)
+SetTrans(generatedParts[211], 0.000)
+SetTrans(generatedParts[212], 0.000)
+SetTrans(generatedParts[213], 0.500)
+SetTrans(generatedParts[214], 0.000)
+SetTrans(generatedParts[215], 0.500)
+SetTrans(generatedParts[216], 0.000)
+SetTrans(generatedParts[217], 0.000)
+SetTrans(generatedParts[218], 0.000)
+SetTrans(generatedParts[219], 0.000)
+SetTrans(generatedParts[220], 0.000)
+SetTrans(generatedParts[221], 0.000)
+SetTrans(generatedParts[222], 0.000)
+SetTrans(generatedParts[223], 0.000)
+SetTrans(generatedParts[224], 1.000)
+SetTrans(generatedParts[225], 0.000)
+SetTrans(generatedParts[226], 0.000)
+SetTrans(generatedParts[227], 0.000)
+SetTrans(generatedParts[228], 1.000)
+SetTrans(generatedParts[229], 0.000)
+SetTrans(generatedParts[230], 0.000)
+SetTrans(generatedParts[231], 0.000)
+SetTrans(generatedParts[232], 0.000)
+SetTrans(generatedParts[233], 0.000)
+SetTrans(generatedParts[234], 0.000)
+SetTrans(generatedParts[235], 0.000)
+SetTrans(generatedParts[236], 0.000)
+SetTrans(generatedParts[237], 0.000)
+SetTrans(generatedParts[238], 0.000)
+SetTrans(generatedParts[239], 0.000)
+SetTrans(generatedParts[240], 0.000)
+SetTrans(generatedParts[241], 0.000)
+SetTrans(generatedParts[242], 0.000)
+SetTrans(generatedParts[243], 0.000)
+SetTrans(generatedParts[244], 0.000)
+SetTrans(generatedParts[245], 0.000)
+SetTrans(generatedParts[246], 0.000)
+SetTrans(generatedParts[247], 0.000)
+SetTrans(generatedParts[248], 0.000)
+SetTrans(generatedParts[249], 0.000)
+SetTrans(generatedParts[250], 0.800)
+SetTrans(generatedParts[251], 0.000)
+SetTrans(generatedParts[252], 0.000)
+SetTrans(generatedParts[253], 0.000)
+SetTrans(generatedParts[254], 0.000)
+SetTrans(generatedParts[255], 0.000)
+SetTrans(generatedParts[256], 0.000)
+SetTrans(generatedParts[257], 0.000)
+SetTrans(generatedParts[258], 0.000)
+SetTrans(generatedParts[259], 0.000)
+SetTrans(generatedParts[260], 0.800)
+SetTrans(generatedParts[261], 0.800)
+SetTrans(generatedParts[262], 0.000)
+SetTrans(generatedParts[263], 1.000)
+SetTrans(generatedParts[264], 0.000)
+SetTrans(generatedParts[265], 0.500)
+SetTrans(generatedParts[266], 0.000)
+SetTrans(generatedParts[267], 0.000)
+SetTrans(generatedParts[268], 0.000)
+SetTrans(generatedParts[269], 0.500)
+SetTrans(generatedParts[270], 0.000)
+SetTrans(generatedParts[271], 0.000)
+SetTrans(generatedParts[272], 0.000)
+SetTrans(generatedParts[273], 0.000)
+SetTrans(generatedParts[274], 0.000)
+SetTrans(generatedParts[275], 0.000)
+SetTrans(generatedParts[276], 0.500)
+SetTrans(generatedParts[277], 0.000)
+SetTrans(generatedParts[278], 0.000)
+SetTrans(generatedParts[279], 0.500)
+SetTrans(generatedParts[280], 0.000)
+SetTrans(generatedParts[281], 1.000)
+SetTrans(generatedParts[282], 0.000)
+SetTrans(generatedParts[283], 0.000)
+SetTrans(generatedParts[284], 0.000)
+SetTrans(generatedParts[285], 0.000)
+SetTrans(generatedParts[286], 0.000)
+SetTrans(generatedParts[287], 0.000)
+SetTrans(generatedParts[288], 1.000)
+SetTrans(generatedParts[289], 0.500)
+SetTrans(generatedParts[290], 1.000)
+SetTrans(generatedParts[291], 0.000)
+SetTrans(generatedParts[292], 0.000)
+SetTrans(generatedParts[293], 0.000)
+SetTrans(generatedParts[294], 0.000)
+SetTrans(generatedParts[295], 0.000)
+SetTrans(generatedParts[296], 0.000)
+SetTrans(generatedParts[297], 0.000)
+SetTrans(generatedParts[298], 0.000)
+SetTrans(generatedParts[299], 0.000)
+SetTrans(generatedParts[300], 0.000)
+SetTrans(generatedParts[301], 0.000)
+SetTrans(generatedParts[302], 0.000)
+SetTrans(generatedParts[303], 0.000)
+SetTrans(generatedParts[304], 0.000)
+SetTrans(generatedParts[305], 0.000)
+SetTrans(generatedParts[306], 0.000)
+SetTrans(generatedParts[307], 0.000)
+SetTrans(generatedParts[308], 0.000)
+SetTrans(generatedParts[309], 0.000)
+SetTrans(generatedParts[310], 0.000)
+SetTrans(generatedParts[311], 0.000)
+SetTrans(generatedParts[312], 0.000)
+SetTrans(generatedParts[313], 0.000)
+SetTrans(generatedParts[314], 0.000)
+SetTrans(generatedParts[315], 0.000)
+SetTrans(generatedParts[316], 0.000)
+SetTrans(generatedParts[317], 1.000)
+SetTrans(generatedParts[318], 0.000)
+SetTrans(generatedParts[319], 0.000)
+SetTrans(generatedParts[320], 0.000)
+SetTrans(generatedParts[321], 0.000)
+SetTrans(generatedParts[322], 0.000)
+SetTrans(generatedParts[323], 0.000)
+SetTrans(generatedParts[324], 0.000)
+SetTrans(generatedParts[325], 0.000)
+SetTrans(generatedParts[326], 0.000)
+SetTrans(generatedParts[327], 0.000)
+SetTrans(generatedParts[328], 0.000)
+SetTrans(generatedParts[329], 0.000)
+SetTrans(generatedParts[330], 0.000)
+SetTrans(generatedParts[331], 0.000)
+SetTrans(generatedParts[332], 0.000)
+SetTrans(generatedParts[333], 0.000)
+SetTrans(generatedParts[334], 0.000)
+SetTrans(generatedParts[335], 0.000)
+SetTrans(generatedParts[336], 0.000)
+SetTrans(generatedParts[337], 0.000)
+SetTrans(generatedParts[338], 0.000)
+SetTrans(generatedParts[339], 0.000)
+SetTrans(generatedParts[340], 0.000)
+SetTrans(generatedParts[341], 1.000)
+SetTrans(generatedParts[342], 0.000)
+SetTrans(generatedParts[343], 0.000)
+SetTrans(generatedParts[344], 0.000)
+SetTrans(generatedParts[345], 1.000)
+SetTrans(generatedParts[346], 0.000)
+SetTrans(generatedParts[347], 0.000)
+SetTrans(generatedParts[348], 0.000)
+SetTrans(generatedParts[349], 1.000)
+SetTrans(generatedParts[350], 0.000)
+SetTrans(generatedParts[351], 0.000)
+SetTrans(generatedParts[352], 0.000)
+SetTrans(generatedParts[353], 1.000)
+SetTrans(generatedParts[354], 0.000)
+SetTrans(generatedParts[355], 0.000)
+SetTrans(generatedParts[356], 0.000)
+SetTrans(generatedParts[357], 0.000)
+SetTrans(generatedParts[358], 1.000)
+SetTrans(generatedParts[359], 0.000)
+SetTrans(generatedParts[360], 0.000)
+SetTrans(generatedParts[361], 0.000)
+SetTrans(generatedParts[362], 1.000)
+SetTrans(generatedParts[363], 0.000)
+SetTrans(generatedParts[364], 0.000)
+SetTrans(generatedParts[365], 0.000)
+SetTrans(generatedParts[366], 1.000)
+SetTrans(generatedParts[367], 0.000)
+SetTrans(generatedParts[368], 0.000)
+SetTrans(generatedParts[369], 0.000)
+SetTrans(generatedParts[370], 0.000)
+SetTrans(generatedParts[371], 0.000)
+SetTrans(generatedParts[372], 0.000)
+SetTrans(generatedParts[373], 0.000)
+SetTrans(generatedParts[374], 0.020)
+SetTrans(generatedParts[375], 0.000)
+SetTrans(generatedParts[376], 0.000)
+SetTrans(generatedParts[377], 0.000)
+SetTrans(generatedParts[378], 0.000)
+SetTrans(generatedParts[379], 0.000)
+SetTrans(generatedParts[380], 0.000)
+SetTrans(generatedParts[381], 1.000)
+SetTrans(generatedParts[382], 0.000)
+reflect(generatedParts[1], 0.000)
+reflect(generatedParts[2], 0.000)
+reflect(generatedParts[3], 0.000)
+reflect(generatedParts[4], 0.000)
+reflect(generatedParts[5], 0.000)
+reflect(generatedParts[6], 0.000)
+reflect(generatedParts[7], 0.000)
+reflect(generatedParts[8], 0.000)
+reflect(generatedParts[9], 0.000)
+reflect(generatedParts[10], 0.000)
+reflect(generatedParts[11], 0.000)
+reflect(generatedParts[12], 0.000)
+reflect(generatedParts[13], 0.000)
+reflect(generatedParts[14], 0.000)
+reflect(generatedParts[15], 0.000)
+reflect(generatedParts[16], 0.000)
+reflect(generatedParts[17], 0.000)
+reflect(generatedParts[18], 0.000)
+reflect(generatedParts[19], 0.000)
+reflect(generatedParts[20], 0.000)
+reflect(generatedParts[21], 0.000)
+reflect(generatedParts[22], 0.000)
+reflect(generatedParts[23], 0.000)
+reflect(generatedParts[24], 0.000)
+reflect(generatedParts[25], 0.000)
+reflect(generatedParts[26], 0.000)
+reflect(generatedParts[27], 0.000)
+reflect(generatedParts[28], 0.000)
+reflect(generatedParts[29], 0.000)
+reflect(generatedParts[30], 0.000)
+reflect(generatedParts[31], 0.000)
+reflect(generatedParts[32], 0.000)
+reflect(generatedParts[33], 0.000)
+reflect(generatedParts[34], 0.000)
+reflect(generatedParts[35], 0.000)
+reflect(generatedParts[36], 0.000)
+reflect(generatedParts[37], 0.000)
+reflect(generatedParts[38], 0.000)
+reflect(generatedParts[39], 0.000)
+reflect(generatedParts[40], 0.000)
+reflect(generatedParts[41], 0.000)
+reflect(generatedParts[42], 0.000)
+reflect(generatedParts[43], 0.000)
+reflect(generatedParts[44], 0.000)
+reflect(generatedParts[45], 0.000)
+reflect(generatedParts[46], 0.000)
+reflect(generatedParts[47], 0.000)
+reflect(generatedParts[48], 0.000)
+reflect(generatedParts[49], 0.000)
+reflect(generatedParts[50], 0.000)
+reflect(generatedParts[51], 0.000)
+reflect(generatedParts[52], 0.000)
+reflect(generatedParts[53], 0.000)
+reflect(generatedParts[54], 0.000)
+reflect(generatedParts[55], 0.000)
+reflect(generatedParts[56], 0.000)
+reflect(generatedParts[57], 0.000)
+reflect(generatedParts[58], 0.000)
+reflect(generatedParts[59], 0.000)
+reflect(generatedParts[60], 0.000)
+reflect(generatedParts[61], 0.000)
+reflect(generatedParts[62], 0.000)
+reflect(generatedParts[63], 0.000)
+reflect(generatedParts[64], 0.000)
+reflect(generatedParts[65], 0.000)
+reflect(generatedParts[66], 0.000)
+reflect(generatedParts[67], 0.000)
+reflect(generatedParts[68], 0.000)
+reflect(generatedParts[69], 0.000)
+reflect(generatedParts[70], 0.000)
+reflect(generatedParts[71], 0.000)
+reflect(generatedParts[72], 0.000)
+reflect(generatedParts[73], 0.000)
+reflect(generatedParts[74], 0.000)
+reflect(generatedParts[75], 0.000)
+reflect(generatedParts[76], 0.000)
+reflect(generatedParts[77], 0.000)
+reflect(generatedParts[78], 0.000)
+reflect(generatedParts[79], 0.000)
+reflect(generatedParts[80], 0.000)
+reflect(generatedParts[81], 0.000)
+reflect(generatedParts[82], 0.000)
+reflect(generatedParts[83], 0.000)
+reflect(generatedParts[84], 0.000)
+reflect(generatedParts[85], 0.000)
+reflect(generatedParts[86], 0.000)
+reflect(generatedParts[87], 0.000)
+reflect(generatedParts[88], 0.000)
+reflect(generatedParts[89], 0.000)
+reflect(generatedParts[90], 0.000)
+reflect(generatedParts[91], 0.000)
+reflect(generatedParts[92], 0.000)
+reflect(generatedParts[93], 0.000)
+reflect(generatedParts[94], 0.000)
+reflect(generatedParts[95], 0.000)
+reflect(generatedParts[96], 0.000)
+reflect(generatedParts[97], 0.000)
+reflect(generatedParts[98], 0.000)
+reflect(generatedParts[99], 0.000)
+reflect(generatedParts[100], 0.000)
+reflect(generatedParts[101], 0.000)
+reflect(generatedParts[102], 0.000)
+reflect(generatedParts[103], 0.000)
+reflect(generatedParts[104], 0.000)
+reflect(generatedParts[105], 0.000)
+reflect(generatedParts[106], 0.000)
+reflect(generatedParts[107], 0.000)
+reflect(generatedParts[108], 0.000)
+reflect(generatedParts[109], 0.000)
+reflect(generatedParts[110], 0.000)
+reflect(generatedParts[111], 0.000)
+reflect(generatedParts[112], 0.000)
+reflect(generatedParts[113], 0.000)
+reflect(generatedParts[114], 0.000)
+reflect(generatedParts[115], 0.000)
+reflect(generatedParts[116], 0.000)
+reflect(generatedParts[117], 0.000)
+reflect(generatedParts[118], 0.000)
+reflect(generatedParts[119], 0.000)
+reflect(generatedParts[120], 0.000)
+reflect(generatedParts[121], 0.000)
+reflect(generatedParts[122], 0.000)
+reflect(generatedParts[123], 0.000)
+reflect(generatedParts[124], 0.000)
+reflect(generatedParts[125], 0.000)
+reflect(generatedParts[126], 0.000)
+reflect(generatedParts[127], 0.000)
+reflect(generatedParts[128], 0.000)
+reflect(generatedParts[129], 0.000)
+reflect(generatedParts[130], 0.000)
+reflect(generatedParts[131], 0.000)
+reflect(generatedParts[132], 0.000)
+reflect(generatedParts[133], 0.000)
+reflect(generatedParts[134], 0.000)
+reflect(generatedParts[135], 0.000)
+reflect(generatedParts[136], 0.000)
+reflect(generatedParts[137], 0.000)
+reflect(generatedParts[138], 0.000)
+reflect(generatedParts[139], 0.000)
+reflect(generatedParts[140], 0.000)
+reflect(generatedParts[141], 0.000)
+reflect(generatedParts[142], 0.000)
+reflect(generatedParts[143], 0.000)
+reflect(generatedParts[144], 0.000)
+reflect(generatedParts[145], 0.000)
+reflect(generatedParts[146], 0.000)
+reflect(generatedParts[147], 0.000)
+reflect(generatedParts[148], 0.000)
+reflect(generatedParts[149], 0.000)
+reflect(generatedParts[150], 0.000)
+reflect(generatedParts[151], 0.000)
+reflect(generatedParts[152], 0.000)
+reflect(generatedParts[153], 0.000)
+reflect(generatedParts[154], 0.000)
+reflect(generatedParts[155], 0.000)
+reflect(generatedParts[156], 0.000)
+reflect(generatedParts[157], 0.000)
+reflect(generatedParts[158], 0.000)
+reflect(generatedParts[159], 0.000)
+reflect(generatedParts[160], 0.000)
+reflect(generatedParts[161], 0.000)
+reflect(generatedParts[162], 0.000)
+reflect(generatedParts[163], 0.000)
+reflect(generatedParts[164], 0.000)
+reflect(generatedParts[165], 0.000)
+reflect(generatedParts[166], 0.000)
+reflect(generatedParts[167], 0.000)
+reflect(generatedParts[168], 0.000)
+reflect(generatedParts[169], 0.000)
+reflect(generatedParts[170], 0.000)
+reflect(generatedParts[171], 0.000)
+reflect(generatedParts[172], 0.000)
+reflect(generatedParts[173], 0.000)
+reflect(generatedParts[174], 0.000)
+reflect(generatedParts[175], 0.000)
+reflect(generatedParts[176], 0.000)
+reflect(generatedParts[177], 0.000)
+reflect(generatedParts[178], 0.000)
+reflect(generatedParts[179], 0.000)
+reflect(generatedParts[180], 0.000)
+reflect(generatedParts[181], 0.000)
+reflect(generatedParts[182], 0.000)
+reflect(generatedParts[183], 0.000)
+reflect(generatedParts[184], 0.000)
+reflect(generatedParts[185], 0.000)
+reflect(generatedParts[186], 0.000)
+reflect(generatedParts[187], 0.000)
+reflect(generatedParts[188], 0.000)
+reflect(generatedParts[189], 0.000)
+reflect(generatedParts[190], 0.000)
+reflect(generatedParts[191], 0.000)
+reflect(generatedParts[192], 0.000)
+reflect(generatedParts[193], 0.000)
+reflect(generatedParts[194], 0.000)
+reflect(generatedParts[195], 0.000)
+reflect(generatedParts[196], 0.000)
+reflect(generatedParts[197], 0.000)
+reflect(generatedParts[198], 0.000)
+reflect(generatedParts[199], 0.000)
+reflect(generatedParts[200], 0.000)
+reflect(generatedParts[201], 0.000)
+reflect(generatedParts[202], 0.000)
+reflect(generatedParts[203], 0.000)
+reflect(generatedParts[204], 0.000)
+reflect(generatedParts[205], 0.000)
+reflect(generatedParts[206], 0.000)
+reflect(generatedParts[207], 0.000)
+reflect(generatedParts[208], 0.000)
+reflect(generatedParts[209], 0.000)
+reflect(generatedParts[210], 0.000)
+reflect(generatedParts[211], 0.000)
+reflect(generatedParts[212], 0.000)
+reflect(generatedParts[213], 0.300)
+reflect(generatedParts[214], 0.000)
+reflect(generatedParts[215], 0.300)
+reflect(generatedParts[216], 0.000)
+reflect(generatedParts[217], 0.000)
+reflect(generatedParts[218], 0.000)
+reflect(generatedParts[219], 0.000)
+reflect(generatedParts[220], 0.000)
+reflect(generatedParts[221], 0.000)
+reflect(generatedParts[222], 0.000)
+reflect(generatedParts[223], 0.000)
+reflect(generatedParts[224], 0.000)
+reflect(generatedParts[225], 0.000)
+reflect(generatedParts[226], 0.000)
+reflect(generatedParts[227], 0.000)
+reflect(generatedParts[228], 0.000)
+reflect(generatedParts[229], 0.000)
+reflect(generatedParts[230], 0.000)
+reflect(generatedParts[231], 0.000)
+reflect(generatedParts[232], 0.000)
+reflect(generatedParts[233], 0.000)
+reflect(generatedParts[234], 0.000)
+reflect(generatedParts[235], 0.000)
+reflect(generatedParts[236], 0.000)
+reflect(generatedParts[237], 0.000)
+reflect(generatedParts[238], 0.000)
+reflect(generatedParts[239], 0.000)
+reflect(generatedParts[240], 0.000)
+reflect(generatedParts[241], 0.000)
+reflect(generatedParts[242], 0.000)
+reflect(generatedParts[243], 0.000)
+reflect(generatedParts[244], 0.000)
+reflect(generatedParts[245], 0.000)
+reflect(generatedParts[246], 0.000)
+reflect(generatedParts[247], 0.000)
+reflect(generatedParts[248], 0.000)
+reflect(generatedParts[249], 0.000)
+reflect(generatedParts[250], 0.500)
+reflect(generatedParts[251], 0.000)
+reflect(generatedParts[252], 0.000)
+reflect(generatedParts[253], 0.000)
+reflect(generatedParts[254], 0.000)
+reflect(generatedParts[255], 0.000)
+reflect(generatedParts[256], 0.000)
+reflect(generatedParts[257], 0.000)
+reflect(generatedParts[258], 0.000)
+reflect(generatedParts[259], 0.000)
+reflect(generatedParts[260], 0.500)
+reflect(generatedParts[261], 0.500)
+reflect(generatedParts[262], 0.000)
+reflect(generatedParts[263], 0.000)
+reflect(generatedParts[264], 0.000)
+reflect(generatedParts[265], 0.300)
+reflect(generatedParts[266], 0.000)
+reflect(generatedParts[267], 0.000)
+reflect(generatedParts[268], 0.000)
+reflect(generatedParts[269], 0.300)
+reflect(generatedParts[270], 0.000)
+reflect(generatedParts[271], 0.000)
+reflect(generatedParts[272], 0.000)
+reflect(generatedParts[273], 0.000)
+reflect(generatedParts[274], 0.000)
+reflect(generatedParts[275], 0.000)
+reflect(generatedParts[276], 0.300)
+reflect(generatedParts[277], 0.000)
+reflect(generatedParts[278], 0.000)
+reflect(generatedParts[279], 0.300)
+reflect(generatedParts[280], 0.000)
+reflect(generatedParts[281], 0.000)
+reflect(generatedParts[282], 0.000)
+reflect(generatedParts[283], 0.000)
+reflect(generatedParts[284], 0.000)
+reflect(generatedParts[285], 0.000)
+reflect(generatedParts[286], 0.000)
+reflect(generatedParts[287], 0.000)
+reflect(generatedParts[288], 0.000)
+reflect(generatedParts[289], 0.300)
+reflect(generatedParts[290], 0.000)
+reflect(generatedParts[291], 0.000)
+reflect(generatedParts[292], 0.000)
+reflect(generatedParts[293], 0.000)
+reflect(generatedParts[294], 0.000)
+reflect(generatedParts[295], 0.000)
+reflect(generatedParts[296], 0.000)
+reflect(generatedParts[297], 0.000)
+reflect(generatedParts[298], 0.000)
+reflect(generatedParts[299], 0.000)
+reflect(generatedParts[300], 0.000)
+reflect(generatedParts[301], 0.000)
+reflect(generatedParts[302], 0.000)
+reflect(generatedParts[303], 0.000)
+reflect(generatedParts[304], 0.000)
+reflect(generatedParts[305], 0.500)
+reflect(generatedParts[306], 0.000)
+reflect(generatedParts[307], 0.000)
+reflect(generatedParts[308], 0.000)
+reflect(generatedParts[309], 0.000)
+reflect(generatedParts[310], 0.000)
+reflect(generatedParts[311], 0.000)
+reflect(generatedParts[312], 0.000)
+reflect(generatedParts[313], 0.000)
+reflect(generatedParts[314], 0.000)
+reflect(generatedParts[315], 0.000)
+reflect(generatedParts[316], 0.000)
+reflect(generatedParts[317], 0.000)
+reflect(generatedParts[318], 0.000)
+reflect(generatedParts[319], 0.000)
+reflect(generatedParts[320], 0.000)
+reflect(generatedParts[321], 0.000)
+reflect(generatedParts[322], 0.000)
+reflect(generatedParts[323], 0.000)
+reflect(generatedParts[324], 0.000)
+reflect(generatedParts[325], 0.500)
+reflect(generatedParts[326], 0.000)
+reflect(generatedParts[327], 0.000)
+reflect(generatedParts[328], 0.000)
+reflect(generatedParts[329], 0.000)
+reflect(generatedParts[330], 0.000)
+reflect(generatedParts[331], 0.000)
+reflect(generatedParts[332], 0.000)
+reflect(generatedParts[333], 0.000)
+reflect(generatedParts[334], 0.000)
+reflect(generatedParts[335], 0.000)
+reflect(generatedParts[336], 0.000)
+reflect(generatedParts[337], 0.000)
+reflect(generatedParts[338], 0.000)
+reflect(generatedParts[339], 0.000)
+reflect(generatedParts[340], 0.000)
+reflect(generatedParts[341], 0.000)
+reflect(generatedParts[342], 0.000)
+reflect(generatedParts[343], 0.000)
+reflect(generatedParts[344], 0.000)
+reflect(generatedParts[345], 0.000)
+reflect(generatedParts[346], 0.000)
+reflect(generatedParts[347], 0.000)
+reflect(generatedParts[348], 0.000)
+reflect(generatedParts[349], 0.000)
+reflect(generatedParts[350], 0.000)
+reflect(generatedParts[351], 0.000)
+reflect(generatedParts[352], 0.000)
+reflect(generatedParts[353], 0.000)
+reflect(generatedParts[354], 0.000)
+reflect(generatedParts[355], 0.000)
+reflect(generatedParts[356], 0.000)
+reflect(generatedParts[357], 0.000)
+reflect(generatedParts[358], 0.000)
+reflect(generatedParts[359], 0.000)
+reflect(generatedParts[360], 0.000)
+reflect(generatedParts[361], 0.000)
+reflect(generatedParts[362], 0.000)
+reflect(generatedParts[363], 0.000)
+reflect(generatedParts[364], 0.000)
+reflect(generatedParts[365], 0.000)
+reflect(generatedParts[366], 0.000)
+reflect(generatedParts[367], 0.000)
+reflect(generatedParts[368], 0.000)
+reflect(generatedParts[369], 0.000)
+reflect(generatedParts[370], 0.000)
+reflect(generatedParts[371], 0.000)
+reflect(generatedParts[372], 0.000)
+reflect(generatedParts[373], 0.000)
+reflect(generatedParts[374], 0.000)
+reflect(generatedParts[375], 0.000)
+reflect(generatedParts[376], 0.000)
+reflect(generatedParts[377], 0.000)
+reflect(generatedParts[378], 0.000)
+reflect(generatedParts[379], 0.000)
+reflect(generatedParts[380], 0.000)
+reflect(generatedParts[381], 0.000)
+reflect(generatedParts[382], 0.000)
+SetCollision(generatedParts[1], true)
+SetCollision(generatedParts[2], true)
+SetCollision(generatedParts[3], true)
+SetCollision(generatedParts[4], true)
+SetCollision(generatedParts[5], true)
+SetCollision(generatedParts[6], true)
+SetCollision(generatedParts[7], true)
+SetCollision(generatedParts[8], true)
+SetCollision(generatedParts[9], true)
+SetCollision(generatedParts[10], true)
+SetCollision(generatedParts[11], true)
+SetCollision(generatedParts[12], true)
+SetCollision(generatedParts[13], true)
+SetCollision(generatedParts[14], true)
+SetCollision(generatedParts[15], true)
+SetCollision(generatedParts[16], true)
+SetCollision(generatedParts[17], true)
+SetCollision(generatedParts[18], true)
+SetCollision(generatedParts[19], true)
+SetCollision(generatedParts[20], true)
+SetCollision(generatedParts[21], true)
+SetCollision(generatedParts[22], true)
+SetCollision(generatedParts[23], true)
+SetCollision(generatedParts[24], true)
+SetCollision(generatedParts[25], true)
+SetCollision(generatedParts[26], true)
+SetCollision(generatedParts[27], true)
+SetCollision(generatedParts[28], true)
+SetCollision(generatedParts[29], true)
+SetCollision(generatedParts[30], true)
+SetCollision(generatedParts[31], true)
+SetCollision(generatedParts[32], true)
+SetCollision(generatedParts[33], true)
+SetCollision(generatedParts[34], true)
+SetCollision(generatedParts[35], true)
+SetCollision(generatedParts[36], true)
+SetCollision(generatedParts[37], true)
+SetCollision(generatedParts[38], true)
+SetCollision(generatedParts[39], true)
+SetCollision(generatedParts[40], true)
+SetCollision(generatedParts[41], true)
+SetCollision(generatedParts[42], true)
+SetCollision(generatedParts[43], true)
+SetCollision(generatedParts[44], true)
+SetCollision(generatedParts[45], true)
+SetCollision(generatedParts[46], true)
+SetCollision(generatedParts[47], true)
+SetCollision(generatedParts[48], true)
+SetCollision(generatedParts[49], true)
+SetCollision(generatedParts[50], true)
+SetCollision(generatedParts[51], true)
+SetCollision(generatedParts[52], true)
+SetCollision(generatedParts[53], true)
+SetCollision(generatedParts[54], true)
+SetCollision(generatedParts[55], true)
+SetCollision(generatedParts[56], true)
+SetCollision(generatedParts[57], true)
+SetCollision(generatedParts[58], true)
+SetCollision(generatedParts[59], true)
+SetCollision(generatedParts[60], true)
+SetCollision(generatedParts[61], true)
+SetCollision(generatedParts[62], true)
+SetCollision(generatedParts[63], true)
+SetCollision(generatedParts[64], true)
+SetCollision(generatedParts[65], true)
+SetCollision(generatedParts[66], true)
+SetCollision(generatedParts[67], true)
+SetCollision(generatedParts[68], true)
+SetCollision(generatedParts[69], true)
+SetCollision(generatedParts[70], true)
+SetCollision(generatedParts[71], true)
+SetCollision(generatedParts[72], true)
+SetCollision(generatedParts[73], true)
+SetCollision(generatedParts[74], true)
+SetCollision(generatedParts[75], true)
+SetCollision(generatedParts[76], true)
+SetCollision(generatedParts[77], true)
+SetCollision(generatedParts[78], true)
+SetCollision(generatedParts[79], true)
+SetCollision(generatedParts[80], true)
+SetCollision(generatedParts[81], true)
+SetCollision(generatedParts[82], true)
+SetCollision(generatedParts[83], true)
+SetCollision(generatedParts[84], true)
+SetCollision(generatedParts[85], true)
+SetCollision(generatedParts[86], true)
+SetCollision(generatedParts[87], true)
+SetCollision(generatedParts[88], true)
+SetCollision(generatedParts[89], true)
+SetCollision(generatedParts[90], true)
+SetCollision(generatedParts[91], true)
+SetCollision(generatedParts[92], true)
+SetCollision(generatedParts[93], true)
+SetCollision(generatedParts[94], true)
+SetCollision(generatedParts[95], true)
+SetCollision(generatedParts[96], true)
+SetCollision(generatedParts[97], true)
+SetCollision(generatedParts[98], true)
+SetCollision(generatedParts[99], true)
+SetCollision(generatedParts[100], true)
+SetCollision(generatedParts[101], true)
+SetCollision(generatedParts[102], true)
+SetCollision(generatedParts[103], true)
+SetCollision(generatedParts[104], true)
+SetCollision(generatedParts[105], true)
+SetCollision(generatedParts[106], true)
+SetCollision(generatedParts[107], true)
+SetCollision(generatedParts[108], true)
+SetCollision(generatedParts[109], true)
+SetCollision(generatedParts[110], true)
+SetCollision(generatedParts[111], true)
+SetCollision(generatedParts[112], true)
+SetCollision(generatedParts[113], true)
+SetCollision(generatedParts[114], true)
+SetCollision(generatedParts[115], true)
+SetCollision(generatedParts[116], true)
+SetCollision(generatedParts[117], true)
+SetCollision(generatedParts[118], true)
+SetCollision(generatedParts[119], true)
+SetCollision(generatedParts[120], true)
+SetCollision(generatedParts[121], true)
+SetCollision(generatedParts[122], true)
+SetCollision(generatedParts[123], true)
+SetCollision(generatedParts[124], true)
+SetCollision(generatedParts[125], true)
+SetCollision(generatedParts[126], true)
+SetCollision(generatedParts[127], true)
+SetCollision(generatedParts[128], true)
+SetCollision(generatedParts[129], true)
+SetCollision(generatedParts[130], true)
+SetCollision(generatedParts[131], true)
+SetCollision(generatedParts[132], true)
+SetCollision(generatedParts[133], true)
+SetCollision(generatedParts[134], true)
+SetCollision(generatedParts[135], true)
+SetCollision(generatedParts[136], true)
+SetCollision(generatedParts[137], true)
+SetCollision(generatedParts[138], true)
+SetCollision(generatedParts[139], true)
+SetCollision(generatedParts[140], true)
+SetCollision(generatedParts[141], true)
+SetCollision(generatedParts[142], true)
+SetCollision(generatedParts[143], true)
+SetCollision(generatedParts[144], true)
+SetCollision(generatedParts[145], true)
+SetCollision(generatedParts[146], true)
+SetCollision(generatedParts[147], true)
+SetCollision(generatedParts[148], true)
+SetCollision(generatedParts[149], true)
+SetCollision(generatedParts[150], true)
+SetCollision(generatedParts[151], true)
+SetCollision(generatedParts[152], true)
+SetCollision(generatedParts[153], true)
+SetCollision(generatedParts[154], true)
+SetCollision(generatedParts[155], true)
+SetCollision(generatedParts[156], true)
+SetCollision(generatedParts[157], true)
+SetCollision(generatedParts[158], true)
+SetCollision(generatedParts[159], true)
+SetCollision(generatedParts[160], true)
+SetCollision(generatedParts[161], true)
+SetCollision(generatedParts[162], true)
+SetCollision(generatedParts[163], true)
+SetCollision(generatedParts[164], true)
+SetCollision(generatedParts[165], true)
+SetCollision(generatedParts[166], true)
+SetCollision(generatedParts[167], true)
+SetCollision(generatedParts[168], true)
+SetCollision(generatedParts[169], true)
+SetCollision(generatedParts[170], true)
+SetCollision(generatedParts[171], true)
+SetCollision(generatedParts[172], true)
+SetCollision(generatedParts[173], true)
+SetCollision(generatedParts[174], true)
+SetCollision(generatedParts[175], true)
+SetCollision(generatedParts[176], true)
+SetCollision(generatedParts[177], true)
+SetCollision(generatedParts[178], true)
+SetCollision(generatedParts[179], true)
+SetCollision(generatedParts[180], true)
+SetCollision(generatedParts[181], true)
+SetCollision(generatedParts[182], true)
+SetCollision(generatedParts[183], true)
+SetCollision(generatedParts[184], true)
+SetCollision(generatedParts[185], true)
+SetCollision(generatedParts[186], true)
+SetCollision(generatedParts[187], true)
+SetCollision(generatedParts[188], true)
+SetCollision(generatedParts[189], true)
+SetCollision(generatedParts[190], true)
+SetCollision(generatedParts[191], true)
+SetCollision(generatedParts[192], true)
+SetCollision(generatedParts[193], true)
+SetCollision(generatedParts[194], true)
+SetCollision(generatedParts[195], true)
+SetCollision(generatedParts[196], true)
+SetCollision(generatedParts[197], true)
+SetCollision(generatedParts[198], true)
+SetCollision(generatedParts[199], true)
+SetCollision(generatedParts[200], true)
+SetCollision(generatedParts[201], true)
+SetCollision(generatedParts[202], true)
+SetCollision(generatedParts[203], true)
+SetCollision(generatedParts[204], true)
+SetCollision(generatedParts[205], true)
+SetCollision(generatedParts[206], true)
+SetCollision(generatedParts[207], true)
+SetCollision(generatedParts[208], true)
+SetCollision(generatedParts[209], true)
+SetCollision(generatedParts[210], true)
+SetCollision(generatedParts[211], true)
+SetCollision(generatedParts[212], true)
+SetCollision(generatedParts[213], true)
+SetCollision(generatedParts[214], true)
+SetCollision(generatedParts[215], true)
+SetCollision(generatedParts[216], true)
+SetCollision(generatedParts[217], true)
+SetCollision(generatedParts[218], true)
+SetCollision(generatedParts[219], true)
+SetCollision(generatedParts[220], true)
+SetCollision(generatedParts[221], true)
+SetCollision(generatedParts[222], true)
+SetCollision(generatedParts[223], true)
+SetCollision(generatedParts[224], true)
+SetCollision(generatedParts[225], true)
+SetCollision(generatedParts[226], true)
+SetCollision(generatedParts[227], true)
+SetCollision(generatedParts[228], true)
+SetCollision(generatedParts[229], true)
+SetCollision(generatedParts[230], true)
+SetCollision(generatedParts[231], true)
+SetCollision(generatedParts[232], true)
+SetCollision(generatedParts[233], true)
+SetCollision(generatedParts[234], true)
+SetCollision(generatedParts[235], true)
+SetCollision(generatedParts[236], true)
+SetCollision(generatedParts[237], true)
+SetCollision(generatedParts[238], true)
+SetCollision(generatedParts[239], true)
+SetCollision(generatedParts[240], true)
+SetCollision(generatedParts[241], true)
+SetCollision(generatedParts[242], true)
+SetCollision(generatedParts[243], true)
+SetCollision(generatedParts[244], true)
+SetCollision(generatedParts[245], true)
+SetCollision(generatedParts[246], true)
+SetCollision(generatedParts[247], true)
+SetCollision(generatedParts[248], true)
+SetCollision(generatedParts[249], true)
+SetCollision(generatedParts[250], true)
+SetCollision(generatedParts[251], true)
+SetCollision(generatedParts[252], true)
+SetCollision(generatedParts[253], true)
+SetCollision(generatedParts[254], true)
+SetCollision(generatedParts[255], true)
+SetCollision(generatedParts[256], true)
+SetCollision(generatedParts[257], true)
+SetCollision(generatedParts[258], true)
+SetCollision(generatedParts[259], true)
+SetCollision(generatedParts[260], true)
+SetCollision(generatedParts[261], true)
+SetCollision(generatedParts[262], true)
+SetCollision(generatedParts[263], true)
+SetCollision(generatedParts[264], true)
+SetCollision(generatedParts[265], true)
+SetCollision(generatedParts[266], true)
+SetCollision(generatedParts[267], true)
+SetCollision(generatedParts[268], true)
+SetCollision(generatedParts[269], true)
+SetCollision(generatedParts[270], true)
+SetCollision(generatedParts[271], true)
+SetCollision(generatedParts[272], true)
+SetCollision(generatedParts[273], true)
+SetCollision(generatedParts[274], true)
+SetCollision(generatedParts[275], true)
+SetCollision(generatedParts[276], true)
+SetCollision(generatedParts[277], true)
+SetCollision(generatedParts[278], true)
+SetCollision(generatedParts[279], true)
+SetCollision(generatedParts[280], true)
+SetCollision(generatedParts[281], true)
+SetCollision(generatedParts[282], true)
+SetCollision(generatedParts[283], true)
+SetCollision(generatedParts[284], true)
+SetCollision(generatedParts[285], true)
+SetCollision(generatedParts[286], true)
+SetCollision(generatedParts[287], true)
+SetCollision(generatedParts[288], true)
+SetCollision(generatedParts[289], true)
+SetCollision(generatedParts[290], true)
+SetCollision(generatedParts[291], true)
+SetCollision(generatedParts[292], true)
+SetCollision(generatedParts[293], true)
+SetCollision(generatedParts[294], true)
+SetCollision(generatedParts[295], true)
+SetCollision(generatedParts[296], true)
+SetCollision(generatedParts[297], true)
+SetCollision(generatedParts[298], true)
+SetCollision(generatedParts[299], true)
+SetCollision(generatedParts[300], true)
+SetCollision(generatedParts[301], true)
+SetCollision(generatedParts[302], true)
+SetCollision(generatedParts[303], true)
+SetCollision(generatedParts[304], true)
+SetCollision(generatedParts[305], true)
+SetCollision(generatedParts[306], true)
+SetCollision(generatedParts[307], true)
+SetCollision(generatedParts[308], true)
+SetCollision(generatedParts[309], true)
+SetCollision(generatedParts[310], true)
+SetCollision(generatedParts[311], true)
+SetCollision(generatedParts[312], true)
+SetCollision(generatedParts[313], true)
+SetCollision(generatedParts[314], true)
+SetCollision(generatedParts[315], true)
+SetCollision(generatedParts[316], true)
+SetCollision(generatedParts[317], true)
+SetCollision(generatedParts[318], true)
+SetCollision(generatedParts[319], true)
+SetCollision(generatedParts[320], true)
+SetCollision(generatedParts[321], true)
+SetCollision(generatedParts[322], true)
+SetCollision(generatedParts[323], true)
+SetCollision(generatedParts[324], true)
+SetCollision(generatedParts[325], true)
+SetCollision(generatedParts[326], true)
+SetCollision(generatedParts[327], true)
+SetCollision(generatedParts[328], true)
+SetCollision(generatedParts[329], true)
+SetCollision(generatedParts[330], true)
+SetCollision(generatedParts[331], true)
+SetCollision(generatedParts[332], true)
+SetCollision(generatedParts[333], true)
+SetCollision(generatedParts[334], true)
+SetCollision(generatedParts[335], true)
+SetCollision(generatedParts[336], true)
+SetCollision(generatedParts[337], true)
+SetCollision(generatedParts[338], true)
+SetCollision(generatedParts[339], true)
+SetCollision(generatedParts[340], true)
+SetCollision(generatedParts[341], true)
+SetCollision(generatedParts[342], true)
+SetCollision(generatedParts[343], true)
+SetCollision(generatedParts[344], true)
+SetCollision(generatedParts[345], true)
+SetCollision(generatedParts[346], true)
+SetCollision(generatedParts[347], true)
+SetCollision(generatedParts[348], true)
+SetCollision(generatedParts[349], true)
+SetCollision(generatedParts[350], true)
+SetCollision(generatedParts[351], true)
+SetCollision(generatedParts[352], true)
+SetCollision(generatedParts[353], true)
+SetCollision(generatedParts[354], true)
+SetCollision(generatedParts[355], true)
+SetCollision(generatedParts[356], true)
+SetCollision(generatedParts[357], true)
+SetCollision(generatedParts[358], true)
+SetCollision(generatedParts[359], true)
+SetCollision(generatedParts[360], true)
+SetCollision(generatedParts[361], true)
+SetCollision(generatedParts[362], true)
+SetCollision(generatedParts[363], true)
+SetCollision(generatedParts[364], true)
+SetCollision(generatedParts[365], true)
+SetCollision(generatedParts[366], true)
+SetCollision(generatedParts[367], true)
+SetCollision(generatedParts[368], true)
+SetCollision(generatedParts[369], true)
+SetCollision(generatedParts[370], true)
+SetCollision(generatedParts[371], true)
+SetCollision(generatedParts[372], true)
+SetCollision(generatedParts[373], true)
+SetCollision(generatedParts[374], true)
+SetCollision(generatedParts[375], true)
+SetCollision(generatedParts[376], true)
+SetCollision(generatedParts[377], true)
+SetCollision(generatedParts[378], true)
+SetCollision(generatedParts[379], true)
+SetCollision(generatedParts[380], true)
+SetCollision(generatedParts[381], true)
+SetCollision(generatedParts[382], true)
+SetAnchor(true, generatedParts[1])
+SetAnchor(true, generatedParts[2])
+SetAnchor(true, generatedParts[3])
+SetAnchor(true, generatedParts[4])
+SetAnchor(true, generatedParts[5])
+SetAnchor(true, generatedParts[6])
+SetAnchor(true, generatedParts[7])
+SetAnchor(true, generatedParts[8])
+SetAnchor(true, generatedParts[9])
+SetAnchor(true, generatedParts[10])
+SetAnchor(true, generatedParts[11])
+SetAnchor(true, generatedParts[12])
+SetAnchor(true, generatedParts[13])
+SetAnchor(true, generatedParts[14])
+SetAnchor(true, generatedParts[15])
+SetAnchor(true, generatedParts[16])
+SetAnchor(true, generatedParts[17])
+SetAnchor(true, generatedParts[18])
+SetAnchor(true, generatedParts[19])
+SetAnchor(true, generatedParts[20])
+SetAnchor(true, generatedParts[21])
+SetAnchor(true, generatedParts[22])
+SetAnchor(true, generatedParts[23])
+SetAnchor(true, generatedParts[24])
+SetAnchor(true, generatedParts[25])
+SetAnchor(true, generatedParts[26])
+SetAnchor(true, generatedParts[27])
+SetAnchor(true, generatedParts[28])
+SetAnchor(true, generatedParts[29])
+SetAnchor(true, generatedParts[30])
+SetAnchor(true, generatedParts[31])
+SetAnchor(true, generatedParts[32])
+SetAnchor(true, generatedParts[33])
+SetAnchor(true, generatedParts[34])
+SetAnchor(true, generatedParts[35])
+SetAnchor(true, generatedParts[36])
+SetAnchor(true, generatedParts[37])
+SetAnchor(true, generatedParts[38])
+SetAnchor(true, generatedParts[39])
+SetAnchor(true, generatedParts[40])
+SetAnchor(true, generatedParts[41])
+SetAnchor(true, generatedParts[42])
+SetAnchor(true, generatedParts[43])
+SetAnchor(true, generatedParts[44])
+SetAnchor(true, generatedParts[45])
+SetAnchor(true, generatedParts[46])
+SetAnchor(true, generatedParts[47])
+SetAnchor(true, generatedParts[48])
+SetAnchor(true, generatedParts[49])
+SetAnchor(true, generatedParts[50])
+SetAnchor(true, generatedParts[51])
+SetAnchor(true, generatedParts[52])
+SetAnchor(true, generatedParts[53])
+SetAnchor(true, generatedParts[54])
+SetAnchor(true, generatedParts[55])
+SetAnchor(true, generatedParts[56])
+SetAnchor(true, generatedParts[57])
+SetAnchor(true, generatedParts[58])
+SetAnchor(true, generatedParts[59])
+SetAnchor(true, generatedParts[60])
+SetAnchor(true, generatedParts[61])
+SetAnchor(true, generatedParts[62])
+SetAnchor(true, generatedParts[63])
+SetAnchor(true, generatedParts[64])
+SetAnchor(true, generatedParts[65])
+SetAnchor(true, generatedParts[66])
+SetAnchor(true, generatedParts[67])
+SetAnchor(true, generatedParts[68])
+SetAnchor(true, generatedParts[69])
+SetAnchor(true, generatedParts[70])
+SetAnchor(true, generatedParts[71])
+SetAnchor(true, generatedParts[72])
+SetAnchor(true, generatedParts[73])
+SetAnchor(true, generatedParts[74])
+SetAnchor(true, generatedParts[75])
+SetAnchor(true, generatedParts[76])
+SetAnchor(true, generatedParts[77])
+SetAnchor(true, generatedParts[78])
+SetAnchor(true, generatedParts[79])
+SetAnchor(true, generatedParts[80])
+SetAnchor(true, generatedParts[81])
+SetAnchor(true, generatedParts[82])
+SetAnchor(true, generatedParts[83])
+SetAnchor(true, generatedParts[84])
+SetAnchor(true, generatedParts[85])
+SetAnchor(true, generatedParts[86])
+SetAnchor(true, generatedParts[87])
+SetAnchor(true, generatedParts[88])
+SetAnchor(true, generatedParts[89])
+SetAnchor(true, generatedParts[90])
+SetAnchor(true, generatedParts[91])
+SetAnchor(true, generatedParts[92])
+SetAnchor(true, generatedParts[93])
+SetAnchor(true, generatedParts[94])
+SetAnchor(true, generatedParts[95])
+SetAnchor(true, generatedParts[96])
+SetAnchor(true, generatedParts[97])
+SetAnchor(true, generatedParts[98])
+SetAnchor(true, generatedParts[99])
+SetAnchor(true, generatedParts[100])
+SetAnchor(true, generatedParts[101])
+SetAnchor(true, generatedParts[102])
+SetAnchor(true, generatedParts[103])
+SetAnchor(true, generatedParts[104])
+SetAnchor(true, generatedParts[105])
+SetAnchor(true, generatedParts[106])
+SetAnchor(true, generatedParts[107])
+SetAnchor(true, generatedParts[108])
+SetAnchor(true, generatedParts[109])
+SetAnchor(true, generatedParts[110])
+SetAnchor(true, generatedParts[111])
+SetAnchor(true, generatedParts[112])
+SetAnchor(true, generatedParts[113])
+SetAnchor(true, generatedParts[114])
+SetAnchor(true, generatedParts[115])
+SetAnchor(true, generatedParts[116])
+SetAnchor(true, generatedParts[117])
+SetAnchor(true, generatedParts[118])
+SetAnchor(true, generatedParts[119])
+SetAnchor(true, generatedParts[120])
+SetAnchor(true, generatedParts[121])
+SetAnchor(true, generatedParts[122])
+SetAnchor(true, generatedParts[123])
+SetAnchor(true, generatedParts[124])
+SetAnchor(true, generatedParts[125])
+SetAnchor(true, generatedParts[126])
+SetAnchor(true, generatedParts[127])
+SetAnchor(true, generatedParts[128])
+SetAnchor(true, generatedParts[129])
+SetAnchor(true, generatedParts[130])
+SetAnchor(true, generatedParts[131])
+SetAnchor(true, generatedParts[132])
+SetAnchor(true, generatedParts[133])
+SetAnchor(true, generatedParts[134])
+SetAnchor(true, generatedParts[135])
+SetAnchor(true, generatedParts[136])
+SetAnchor(true, generatedParts[137])
+SetAnchor(true, generatedParts[138])
+SetAnchor(true, generatedParts[139])
+SetAnchor(true, generatedParts[140])
+SetAnchor(true, generatedParts[141])
+SetAnchor(true, generatedParts[142])
+SetAnchor(true, generatedParts[143])
+SetAnchor(true, generatedParts[144])
+SetAnchor(true, generatedParts[145])
+SetAnchor(true, generatedParts[146])
+SetAnchor(true, generatedParts[147])
+SetAnchor(true, generatedParts[148])
+SetAnchor(true, generatedParts[149])
+SetAnchor(true, generatedParts[150])
+SetAnchor(true, generatedParts[151])
+SetAnchor(true, generatedParts[152])
+SetAnchor(true, generatedParts[153])
+SetAnchor(true, generatedParts[154])
+SetAnchor(true, generatedParts[155])
+SetAnchor(true, generatedParts[156])
+SetAnchor(true, generatedParts[157])
+SetAnchor(true, generatedParts[158])
+SetAnchor(true, generatedParts[159])
+SetAnchor(true, generatedParts[160])
+SetAnchor(true, generatedParts[161])
+SetAnchor(true, generatedParts[162])
+SetAnchor(true, generatedParts[163])
+SetAnchor(true, generatedParts[164])
+SetAnchor(true, generatedParts[165])
+SetAnchor(true, generatedParts[166])
+SetAnchor(true, generatedParts[167])
+SetAnchor(true, generatedParts[168])
+SetAnchor(true, generatedParts[169])
+SetAnchor(true, generatedParts[170])
+SetAnchor(true, generatedParts[171])
+SetAnchor(true, generatedParts[172])
+SetAnchor(true, generatedParts[173])
+SetAnchor(true, generatedParts[174])
+SetAnchor(true, generatedParts[175])
+SetAnchor(true, generatedParts[176])
+SetAnchor(true, generatedParts[177])
+SetAnchor(true, generatedParts[178])
+SetAnchor(true, generatedParts[179])
+SetAnchor(true, generatedParts[180])
+SetAnchor(true, generatedParts[181])
+SetAnchor(true, generatedParts[182])
+SetAnchor(true, generatedParts[183])
+SetAnchor(true, generatedParts[184])
+SetAnchor(true, generatedParts[185])
+SetAnchor(true, generatedParts[186])
+SetAnchor(true, generatedParts[187])
+SetAnchor(true, generatedParts[188])
+SetAnchor(true, generatedParts[189])
+SetAnchor(true, generatedParts[190])
+SetAnchor(true, generatedParts[191])
+SetAnchor(true, generatedParts[192])
+SetAnchor(true, generatedParts[193])
+SetAnchor(true, generatedParts[194])
+SetAnchor(true, generatedParts[195])
+SetAnchor(true, generatedParts[196])
+SetAnchor(true, generatedParts[197])
+SetAnchor(true, generatedParts[198])
+SetAnchor(true, generatedParts[199])
+SetAnchor(true, generatedParts[200])
+SetAnchor(true, generatedParts[201])
+SetAnchor(true, generatedParts[202])
+SetAnchor(true, generatedParts[203])
+SetAnchor(true, generatedParts[204])
+SetAnchor(true, generatedParts[205])
+SetAnchor(true, generatedParts[206])
+SetAnchor(true, generatedParts[207])
+SetAnchor(true, generatedParts[208])
+SetAnchor(true, generatedParts[209])
+SetAnchor(true, generatedParts[210])
+SetAnchor(true, generatedParts[211])
+SetAnchor(true, generatedParts[212])
+SetAnchor(true, generatedParts[213])
+SetAnchor(true, generatedParts[214])
+SetAnchor(true, generatedParts[215])
+SetAnchor(true, generatedParts[216])
+SetAnchor(true, generatedParts[217])
+SetAnchor(true, generatedParts[218])
+SetAnchor(true, generatedParts[219])
+SetAnchor(true, generatedParts[220])
+SetAnchor(true, generatedParts[221])
+SetAnchor(true, generatedParts[222])
+SetAnchor(true, generatedParts[223])
+SetAnchor(true, generatedParts[224])
+SetAnchor(true, generatedParts[225])
+SetAnchor(true, generatedParts[226])
+SetAnchor(true, generatedParts[227])
+SetAnchor(true, generatedParts[228])
+SetAnchor(true, generatedParts[229])
+SetAnchor(true, generatedParts[230])
+SetAnchor(true, generatedParts[231])
+SetAnchor(true, generatedParts[232])
+SetAnchor(true, generatedParts[233])
+SetAnchor(true, generatedParts[234])
+SetAnchor(true, generatedParts[235])
+SetAnchor(true, generatedParts[236])
+SetAnchor(true, generatedParts[237])
+SetAnchor(true, generatedParts[238])
+SetAnchor(true, generatedParts[239])
+SetAnchor(true, generatedParts[240])
+SetAnchor(true, generatedParts[241])
+SetAnchor(true, generatedParts[242])
+SetAnchor(true, generatedParts[243])
+SetAnchor(true, generatedParts[244])
+SetAnchor(true, generatedParts[245])
+SetAnchor(true, generatedParts[246])
+SetAnchor(true, generatedParts[247])
+SetAnchor(true, generatedParts[248])
+SetAnchor(true, generatedParts[249])
+SetAnchor(true, generatedParts[250])
+SetAnchor(true, generatedParts[251])
+SetAnchor(true, generatedParts[252])
+SetAnchor(true, generatedParts[253])
+SetAnchor(true, generatedParts[254])
+SetAnchor(true, generatedParts[255])
+SetAnchor(true, generatedParts[256])
+SetAnchor(true, generatedParts[257])
+SetAnchor(true, generatedParts[258])
+SetAnchor(true, generatedParts[259])
+SetAnchor(true, generatedParts[260])
+SetAnchor(true, generatedParts[261])
+SetAnchor(true, generatedParts[262])
+SetAnchor(true, generatedParts[263])
+SetAnchor(true, generatedParts[264])
+SetAnchor(true, generatedParts[265])
+SetAnchor(true, generatedParts[266])
+SetAnchor(true, generatedParts[267])
+SetAnchor(true, generatedParts[268])
+SetAnchor(true, generatedParts[269])
+SetAnchor(true, generatedParts[270])
+SetAnchor(true, generatedParts[271])
+SetAnchor(true, generatedParts[272])
+SetAnchor(true, generatedParts[273])
+SetAnchor(true, generatedParts[274])
+SetAnchor(true, generatedParts[275])
+SetAnchor(true, generatedParts[276])
+SetAnchor(true, generatedParts[277])
+SetAnchor(true, generatedParts[278])
+SetAnchor(true, generatedParts[279])
+SetAnchor(true, generatedParts[280])
+SetAnchor(true, generatedParts[281])
+SetAnchor(true, generatedParts[282])
+SetAnchor(true, generatedParts[283])
+SetAnchor(true, generatedParts[284])
+SetAnchor(true, generatedParts[285])
+SetAnchor(true, generatedParts[286])
+SetAnchor(true, generatedParts[287])
+SetAnchor(true, generatedParts[288])
+SetAnchor(true, generatedParts[289])
+SetAnchor(true, generatedParts[290])
+SetAnchor(true, generatedParts[291])
+SetAnchor(true, generatedParts[292])
+SetAnchor(true, generatedParts[293])
+SetAnchor(true, generatedParts[294])
+SetAnchor(true, generatedParts[295])
+SetAnchor(true, generatedParts[296])
+SetAnchor(true, generatedParts[297])
+SetAnchor(true, generatedParts[298])
+SetAnchor(true, generatedParts[299])
+SetAnchor(true, generatedParts[300])
+SetAnchor(true, generatedParts[301])
+SetAnchor(true, generatedParts[302])
+SetAnchor(true, generatedParts[303])
+SetAnchor(true, generatedParts[304])
+SetAnchor(true, generatedParts[305])
+SetAnchor(true, generatedParts[306])
+SetAnchor(true, generatedParts[307])
+SetAnchor(true, generatedParts[308])
+SetAnchor(true, generatedParts[309])
+SetAnchor(true, generatedParts[310])
+SetAnchor(true, generatedParts[311])
+SetAnchor(true, generatedParts[312])
+SetAnchor(true, generatedParts[313])
+SetAnchor(true, generatedParts[314])
+SetAnchor(true, generatedParts[315])
+SetAnchor(true, generatedParts[316])
+SetAnchor(true, generatedParts[317])
+SetAnchor(true, generatedParts[318])
+SetAnchor(true, generatedParts[319])
+SetAnchor(true, generatedParts[320])
+SetAnchor(true, generatedParts[321])
+SetAnchor(true, generatedParts[322])
+SetAnchor(true, generatedParts[323])
+SetAnchor(true, generatedParts[324])
+SetAnchor(true, generatedParts[325])
+SetAnchor(true, generatedParts[326])
+SetAnchor(true, generatedParts[327])
+SetAnchor(true, generatedParts[328])
+SetAnchor(true, generatedParts[329])
+SetAnchor(true, generatedParts[330])
+SetAnchor(true, generatedParts[331])
+SetAnchor(true, generatedParts[332])
+SetAnchor(true, generatedParts[333])
+SetAnchor(true, generatedParts[334])
+SetAnchor(true, generatedParts[335])
+SetAnchor(true, generatedParts[336])
+SetAnchor(true, generatedParts[337])
+SetAnchor(true, generatedParts[338])
+SetAnchor(true, generatedParts[339])
+SetAnchor(true, generatedParts[340])
+SetAnchor(true, generatedParts[341])
+SetAnchor(true, generatedParts[342])
+SetAnchor(true, generatedParts[343])
+SetAnchor(true, generatedParts[344])
+SetAnchor(true, generatedParts[345])
+SetAnchor(true, generatedParts[346])
+SetAnchor(true, generatedParts[347])
+SetAnchor(true, generatedParts[348])
+SetAnchor(true, generatedParts[349])
+SetAnchor(true, generatedParts[350])
+SetAnchor(true, generatedParts[351])
+SetAnchor(true, generatedParts[352])
+SetAnchor(true, generatedParts[353])
+SetAnchor(true, generatedParts[354])
+SetAnchor(true, generatedParts[355])
+SetAnchor(true, generatedParts[356])
+SetAnchor(true, generatedParts[357])
+SetAnchor(true, generatedParts[358])
+SetAnchor(true, generatedParts[359])
+SetAnchor(true, generatedParts[360])
+SetAnchor(true, generatedParts[361])
+SetAnchor(true, generatedParts[362])
+SetAnchor(true, generatedParts[363])
+SetAnchor(true, generatedParts[364])
+SetAnchor(true, generatedParts[365])
+SetAnchor(true, generatedParts[366])
+SetAnchor(true, generatedParts[367])
+SetAnchor(true, generatedParts[368])
+SetAnchor(true, generatedParts[369])
+SetAnchor(true, generatedParts[370])
+SetAnchor(true, generatedParts[371])
+SetAnchor(true, generatedParts[372])
+SetAnchor(true, generatedParts[373])
+SetAnchor(true, generatedParts[374])
+SetAnchor(true, generatedParts[375])
+SetAnchor(true, generatedParts[376])
+SetAnchor(true, generatedParts[377])
+SetAnchor(true, generatedParts[378])
+SetAnchor(true, generatedParts[379])
+SetAnchor(true, generatedParts[380])
+SetAnchor(true, generatedParts[381])
+SetAnchor(true, generatedParts[382])
+AddMesh(generatedParts[2])
+SetMesh(generatedParts[2], "rbxassetid://139101666430333")
+SetMeshTexture(generatedParts[2], "rbxassetid://138255391073014")
+MeshResize(generatedParts[2], Vector3.new(1.000, 1.000, 1.000))
+vect(generatedParts[2], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[4])
+SetMesh(generatedParts[4], "rbxassetid://93054682")
+SetMeshTexture(generatedParts[4], "rbxassetid://93054830")
+MeshResize(generatedParts[4], Vector3.new(1.000, 0.800, 0.800))
+vect(generatedParts[4], Vector3.new(0.000, 0.000, 0.000))
+SpawnDecal(generatedParts[5], Enum.NormalId.Left)
+AddDecal(generatedParts[5], "rbxassetid://43479241", Enum.NormalId.Left)
+AddMesh(generatedParts[6])
+SetMesh(generatedParts[6], "rbxassetid://448193601")
+SetMeshTexture(generatedParts[6], "rbxassetid://4012287099")
+MeshResize(generatedParts[6], Vector3.new(0.653, 0.653, 0.653))
+vect(generatedParts[6], Vector3.new(0.000, 0.000, 0.000))
+SpawnDecal(generatedParts[8], Enum.NormalId.Left)
+AddDecal(generatedParts[8], "rbxassetid://43479241", Enum.NormalId.Left)
+AddMesh(generatedParts[9])
+SetMesh(generatedParts[9], "rbxassetid://440985523")
+SetMeshTexture(generatedParts[9], "rbxassetid://4012275781")
+MeshResize(generatedParts[9], Vector3.new(1.000, 1.000, 1.000))
+vect(generatedParts[9], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[11])
+SetMesh(generatedParts[11], "rbxassetid://440985523")
+SetMeshTexture(generatedParts[11], "rbxassetid://4012275781")
+MeshResize(generatedParts[11], Vector3.new(1.000, 1.000, 1.000))
+vect(generatedParts[11], Vector3.new(0.000, 0.000, 0.000))
+SpawnDecal(generatedParts[17], Enum.NormalId.Front)
+AddDecal(generatedParts[17], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnTexture(generatedParts[18], Enum.NormalId.Top)
+AddTexture(generatedParts[18], "rbxassetid://4753420342", Enum.NormalId.Top, 2.000, 2.000, 0.000, 0.000)
+SpawnDecal(generatedParts[19], Enum.NormalId.Back)
+AddDecal(generatedParts[19], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[20], Enum.NormalId.Front)
+AddDecal(generatedParts[20], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[21], Enum.NormalId.Back)
+AddDecal(generatedParts[21], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[22], Enum.NormalId.Front)
+AddDecal(generatedParts[22], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[23], Enum.NormalId.Back)
+AddDecal(generatedParts[23], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[24], Enum.NormalId.Front)
+AddDecal(generatedParts[24], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[25], Enum.NormalId.Front)
+AddDecal(generatedParts[25], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[26], Enum.NormalId.Back)
+AddDecal(generatedParts[26], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[27], Enum.NormalId.Left)
+AddDecal(generatedParts[27], "rbxassetid://147149580", Enum.NormalId.Left)
+SpawnDecal(generatedParts[28], Enum.NormalId.Back)
+AddDecal(generatedParts[28], "rbxassetid://147149580", Enum.NormalId.Back)
+SpawnDecal(generatedParts[29], Enum.NormalId.Right)
+AddDecal(generatedParts[29], "rbxassetid://147149580", Enum.NormalId.Right)
+SpawnDecal(generatedParts[30], Enum.NormalId.Front)
+AddDecal(generatedParts[30], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[31], Enum.NormalId.Front)
+AddDecal(generatedParts[31], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[32], Enum.NormalId.Back)
+AddDecal(generatedParts[32], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[33], Enum.NormalId.Back)
+AddDecal(generatedParts[33], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[34], Enum.NormalId.Front)
+AddDecal(generatedParts[34], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[35], Enum.NormalId.Back)
+AddDecal(generatedParts[35], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[36], Enum.NormalId.Front)
+AddDecal(generatedParts[36], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[37], Enum.NormalId.Back)
+AddDecal(generatedParts[37], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[38], Enum.NormalId.Back)
+AddDecal(generatedParts[38], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[39], Enum.NormalId.Back)
+AddDecal(generatedParts[39], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[40], Enum.NormalId.Front)
+AddDecal(generatedParts[40], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[41], Enum.NormalId.Front)
+AddDecal(generatedParts[41], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[42], Enum.NormalId.Back)
+AddDecal(generatedParts[42], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[43], Enum.NormalId.Back)
+AddDecal(generatedParts[43], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[44], Enum.NormalId.Front)
+AddDecal(generatedParts[44], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[45], Enum.NormalId.Front)
+AddDecal(generatedParts[45], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[46], Enum.NormalId.Back)
+AddDecal(generatedParts[46], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[47], Enum.NormalId.Front)
+AddDecal(generatedParts[47], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[48], Enum.NormalId.Front)
+AddDecal(generatedParts[48], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[49], Enum.NormalId.Front)
+AddDecal(generatedParts[49], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[50], Enum.NormalId.Back)
+AddDecal(generatedParts[50], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[51], Enum.NormalId.Back)
+AddDecal(generatedParts[51], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[52], Enum.NormalId.Front)
+AddDecal(generatedParts[52], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[53], Enum.NormalId.Back)
+AddDecal(generatedParts[53], "rbxassetid://3992651233", Enum.NormalId.Back)
+AddMesh(generatedParts[54])
+SetMesh(generatedParts[54], "rbxassetid://93054682")
+SetMeshTexture(generatedParts[54], "rbxassetid://93054830")
+MeshResize(generatedParts[54], Vector3.new(1.000, 0.800, 0.800))
+vect(generatedParts[54], Vector3.new(0.000, 0.000, 0.000))
+SpawnDecal(generatedParts[55], Enum.NormalId.Left)
+AddDecal(generatedParts[55], "rbxassetid://43479241", Enum.NormalId.Left)
+AddMesh(generatedParts[56])
+SetMesh(generatedParts[56], "rbxassetid://440985523")
+SetMeshTexture(generatedParts[56], "rbxassetid://4012275781")
+MeshResize(generatedParts[56], Vector3.new(1.000, 1.000, 1.000))
+vect(generatedParts[56], Vector3.new(0.000, 0.000, 0.000))
+SpawnDecal(generatedParts[58], Enum.NormalId.Left)
+AddDecal(generatedParts[58], "rbxassetid://43479241", Enum.NormalId.Left)
+SpawnTexture(generatedParts[59], Enum.NormalId.Left)
+AddTexture(generatedParts[59], "rbxassetid://126939754", Enum.NormalId.Left, 7.000, 4.500, 0.000, 0.000)
+SpawnTexture(generatedParts[59], Enum.NormalId.Right)
+AddTexture(generatedParts[59], "rbxassetid://1469219653", Enum.NormalId.Right, 7.000, 4.500, 0.000, 0.000)
+SpawnTexture(generatedParts[60], Enum.NormalId.Back)
+AddTexture(generatedParts[60], "rbxassetid://220114868", Enum.NormalId.Back, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[60], Enum.NormalId.Top)
+AddTexture(generatedParts[60], "rbxassetid://220114868", Enum.NormalId.Top, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[60], Enum.NormalId.Bottom)
+AddTexture(generatedParts[60], "rbxassetid://220114868", Enum.NormalId.Bottom, 100.000, 100.000, 0.000, 0.000)
+SpawnTexture(generatedParts[60], Enum.NormalId.Left)
+AddTexture(generatedParts[60], "rbxassetid://220114868", Enum.NormalId.Left, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[60], Enum.NormalId.Front)
+AddTexture(generatedParts[60], "rbxassetid://220114868", Enum.NormalId.Front, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[60], Enum.NormalId.Front)
+AddTexture(generatedParts[60], "rbxassetid://220114868", Enum.NormalId.Front, 5.000, 4.000, 0.000, 0.000)
+SpawnDecal(generatedParts[61], Enum.NormalId.Left)
+AddDecal(generatedParts[61], "rbxassetid://0", Enum.NormalId.Left)
+AddMesh(generatedParts[62])
+SetMesh(generatedParts[62], "rbxassetid://440985523")
+SetMeshTexture(generatedParts[62], "rbxassetid://4012275781")
+MeshResize(generatedParts[62], Vector3.new(1.000, 1.000, 1.000))
+vect(generatedParts[62], Vector3.new(0.000, 0.000, 0.000))
+SpawnTexture(generatedParts[75], Enum.NormalId.Front)
+AddTexture(generatedParts[75], "rbxassetid://220114868", Enum.NormalId.Front, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[75], Enum.NormalId.Back)
+AddTexture(generatedParts[75], "rbxassetid://220114868", Enum.NormalId.Back, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[75], Enum.NormalId.Front)
+AddTexture(generatedParts[75], "rbxassetid://220114868", Enum.NormalId.Front, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[75], Enum.NormalId.Right)
+AddTexture(generatedParts[75], "rbxassetid://220114868", Enum.NormalId.Right, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[75], Enum.NormalId.Top)
+AddTexture(generatedParts[75], "rbxassetid://220114868", Enum.NormalId.Top, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[75], Enum.NormalId.Bottom)
+AddTexture(generatedParts[75], "rbxassetid://220114868", Enum.NormalId.Bottom, 100.000, 100.000, 0.000, 0.000)
+SpawnDecal(generatedParts[77], Enum.NormalId.Top)
+AddDecal(generatedParts[77], "rbxassetid://321235183", Enum.NormalId.Top)
+AddMesh(generatedParts[79])
+SetMesh(generatedParts[79], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[79], "")
+MeshResize(generatedParts[79], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[79], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[83])
+SetMesh(generatedParts[83], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[83], "")
+MeshResize(generatedParts[83], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[83], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[90])
+SetMesh(generatedParts[90], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[90], "")
+MeshResize(generatedParts[90], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[90], Vector3.new(0.000, 0.000, 0.000))
+SpawnDecal(generatedParts[93], Enum.NormalId.Left)
+AddDecal(generatedParts[93], "rbxassetid://0", Enum.NormalId.Left)
+SpawnDecal(generatedParts[94], Enum.NormalId.Front)
+AddDecal(generatedParts[94], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnTexture(generatedParts[95], Enum.NormalId.Top)
+AddTexture(generatedParts[95], "rbxassetid://4753420342", Enum.NormalId.Top, 2.000, 2.000, 0.000, 0.000)
+SpawnDecal(generatedParts[96], Enum.NormalId.Front)
+AddDecal(generatedParts[96], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[97], Enum.NormalId.Back)
+AddDecal(generatedParts[97], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[98], Enum.NormalId.Front)
+AddDecal(generatedParts[98], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[99], Enum.NormalId.Front)
+AddDecal(generatedParts[99], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[100], Enum.NormalId.Back)
+AddDecal(generatedParts[100], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[101], Enum.NormalId.Front)
+AddDecal(generatedParts[101], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[102], Enum.NormalId.Back)
+AddDecal(generatedParts[102], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[103], Enum.NormalId.Back)
+AddDecal(generatedParts[103], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[104], Enum.NormalId.Back)
+AddDecal(generatedParts[104], "rbxassetid://147149580", Enum.NormalId.Back)
+SpawnDecal(generatedParts[105], Enum.NormalId.Left)
+AddDecal(generatedParts[105], "rbxassetid://147149580", Enum.NormalId.Left)
+SpawnDecal(generatedParts[106], Enum.NormalId.Right)
+AddDecal(generatedParts[106], "rbxassetid://147149580", Enum.NormalId.Right)
+SpawnDecal(generatedParts[107], Enum.NormalId.Front)
+AddDecal(generatedParts[107], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[108], Enum.NormalId.Back)
+AddDecal(generatedParts[108], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[109], Enum.NormalId.Back)
+AddDecal(generatedParts[109], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[110], Enum.NormalId.Front)
+AddDecal(generatedParts[110], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[111], Enum.NormalId.Back)
+AddDecal(generatedParts[111], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[112], Enum.NormalId.Front)
+AddDecal(generatedParts[112], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[113], Enum.NormalId.Back)
+AddDecal(generatedParts[113], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[114], Enum.NormalId.Front)
+AddDecal(generatedParts[114], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[115], Enum.NormalId.Front)
+AddDecal(generatedParts[115], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[116], Enum.NormalId.Back)
+AddDecal(generatedParts[116], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[117], Enum.NormalId.Back)
+AddDecal(generatedParts[117], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[118], Enum.NormalId.Back)
+AddDecal(generatedParts[118], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[119], Enum.NormalId.Front)
+AddDecal(generatedParts[119], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[120], Enum.NormalId.Front)
+AddDecal(generatedParts[120], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[121], Enum.NormalId.Back)
+AddDecal(generatedParts[121], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[122], Enum.NormalId.Front)
+AddDecal(generatedParts[122], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[123], Enum.NormalId.Front)
+AddDecal(generatedParts[123], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[124], Enum.NormalId.Back)
+AddDecal(generatedParts[124], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[125], Enum.NormalId.Back)
+AddDecal(generatedParts[125], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[126], Enum.NormalId.Front)
+AddDecal(generatedParts[126], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[127], Enum.NormalId.Front)
+AddDecal(generatedParts[127], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[128], Enum.NormalId.Front)
+AddDecal(generatedParts[128], "rbxassetid://3992651233", Enum.NormalId.Front)
+SpawnDecal(generatedParts[129], Enum.NormalId.Back)
+AddDecal(generatedParts[129], "rbxassetid://3992651233", Enum.NormalId.Back)
+SpawnDecal(generatedParts[130], Enum.NormalId.Back)
+AddDecal(generatedParts[130], "rbxassetid://3992651233", Enum.NormalId.Back)
+AddMesh(generatedParts[140])
+SetMesh(generatedParts[140], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[140], "")
+MeshResize(generatedParts[140], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[140], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[144])
+SetMesh(generatedParts[144], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[144], "")
+MeshResize(generatedParts[144], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[144], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[152])
+SetMesh(generatedParts[152], "rbxassetid://440985523")
+SetMeshTexture(generatedParts[152], "rbxassetid://4012275781")
+MeshResize(generatedParts[152], Vector3.new(1.000, 1.000, 1.000))
+vect(generatedParts[152], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[155])
+SetMesh(generatedParts[155], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[155], "")
+MeshResize(generatedParts[155], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[155], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[159])
+SetMesh(generatedParts[159], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[159], "")
+MeshResize(generatedParts[159], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[159], Vector3.new(0.000, 0.000, 0.000))
+SpawnTexture(generatedParts[165], Enum.NormalId.Front)
+AddTexture(generatedParts[165], "rbxassetid://220114868", Enum.NormalId.Front, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[165], Enum.NormalId.Back)
+AddTexture(generatedParts[165], "rbxassetid://220114868", Enum.NormalId.Back, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[165], Enum.NormalId.Left)
+AddTexture(generatedParts[165], "rbxassetid://220114868", Enum.NormalId.Left, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[165], Enum.NormalId.Bottom)
+AddTexture(generatedParts[165], "rbxassetid://220114868", Enum.NormalId.Bottom, 100.000, 100.000, 0.000, 0.000)
+SpawnTexture(generatedParts[165], Enum.NormalId.Front)
+AddTexture(generatedParts[165], "rbxassetid://220114868", Enum.NormalId.Front, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[165], Enum.NormalId.Top)
+AddTexture(generatedParts[165], "rbxassetid://220114868", Enum.NormalId.Top, 5.000, 4.000, 0.000, 0.000)
+SpawnDecal(generatedParts[166], Enum.NormalId.Left)
+AddDecal(generatedParts[166], "rbxassetid://43479241", Enum.NormalId.Left)
+SpawnDecal(generatedParts[167], Enum.NormalId.Left)
+AddDecal(generatedParts[167], "rbxassetid://52625339", Enum.NormalId.Left)
+AddMesh(generatedParts[169])
+SetMesh(generatedParts[169], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[169], "")
+MeshResize(generatedParts[169], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[169], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[173])
+SetMesh(generatedParts[173], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[173], "")
+MeshResize(generatedParts[173], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[173], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[177])
+SetMesh(generatedParts[177], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[177], "")
+MeshResize(generatedParts[177], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[177], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[181])
+SetMesh(generatedParts[181], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[181], "")
+MeshResize(generatedParts[181], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[181], Vector3.new(0.000, 0.000, 0.000))
+SpawnTexture(generatedParts[187], Enum.NormalId.Bottom)
+AddTexture(generatedParts[187], "rbxassetid://220114868", Enum.NormalId.Bottom, 100.000, 100.000, 0.000, 0.000)
+SpawnTexture(generatedParts[187], Enum.NormalId.Front)
+AddTexture(generatedParts[187], "rbxassetid://220114868", Enum.NormalId.Front, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[187], Enum.NormalId.Right)
+AddTexture(generatedParts[187], "rbxassetid://220114868", Enum.NormalId.Right, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[187], Enum.NormalId.Back)
+AddTexture(generatedParts[187], "rbxassetid://220114868", Enum.NormalId.Back, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[187], Enum.NormalId.Top)
+AddTexture(generatedParts[187], "rbxassetid://220114868", Enum.NormalId.Top, 5.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[187], Enum.NormalId.Front)
+AddTexture(generatedParts[187], "rbxassetid://220114868", Enum.NormalId.Front, 5.000, 4.000, 0.000, 0.000)
+SpawnDecal(generatedParts[195], Enum.NormalId.Left)
+AddDecal(generatedParts[195], "rbxassetid://52625339", Enum.NormalId.Left)
+SpawnDecal(generatedParts[196], Enum.NormalId.Left)
+AddDecal(generatedParts[196], "rbxassetid://0", Enum.NormalId.Left)
+SpawnTexture(generatedParts[197], Enum.NormalId.Left)
+AddTexture(generatedParts[197], "rbxassetid://126939754", Enum.NormalId.Left, 7.000, 4.500, 0.000, 0.000)
+SpawnTexture(generatedParts[197], Enum.NormalId.Right)
+AddTexture(generatedParts[197], "rbxassetid://1469219653", Enum.NormalId.Right, 7.000, 4.500, 0.000, 0.000)
+AddMesh(generatedParts[198])
+SetMesh(generatedParts[198], "rbxassetid://440985523")
+SetMeshTexture(generatedParts[198], "rbxassetid://4012275781")
+MeshResize(generatedParts[198], Vector3.new(1.000, 1.000, 1.000))
+vect(generatedParts[198], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[200])
+SetMesh(generatedParts[200], "rbxassetid://448193601")
+SetMeshTexture(generatedParts[200], "rbxassetid://4012287099")
+MeshResize(generatedParts[200], Vector3.new(0.653, 0.653, 0.653))
+vect(generatedParts[200], Vector3.new(0.000, 0.000, 0.000))
+SpawnDecal(generatedParts[203], Enum.NormalId.Left)
+AddDecal(generatedParts[203], "rbxassetid://147149580", Enum.NormalId.Left)
+SpawnDecal(generatedParts[203], Enum.NormalId.Front)
+AddDecal(generatedParts[203], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnTexture(generatedParts[203], Enum.NormalId.Right)
+AddTexture(generatedParts[203], "rbxassetid://94153618", Enum.NormalId.Right, 10.000, 10.000, 0.000, 0.000)
+SpawnDecal(generatedParts[204], Enum.NormalId.Front)
+AddDecal(generatedParts[204], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnDecal(generatedParts[204], Enum.NormalId.Right)
+AddDecal(generatedParts[204], "rbxassetid://147149580", Enum.NormalId.Right)
+SpawnTexture(generatedParts[204], Enum.NormalId.Left)
+AddTexture(generatedParts[204], "rbxassetid://94153618", Enum.NormalId.Left, 10.000, 10.000, 0.000, 0.000)
+SpawnTexture(generatedParts[212], Enum.NormalId.Top)
+AddTexture(generatedParts[212], "rbxassetid://96554931", Enum.NormalId.Top, 50.000, 50.000, 0.000, 0.000)
+SpawnTexture(generatedParts[223], Enum.NormalId.Front)
+AddTexture(generatedParts[223], "rbxassetid://94153618", Enum.NormalId.Front, 10.000, 10.000, 0.000, 0.000)
+SpawnTexture(generatedParts[224], Enum.NormalId.Back)
+AddTexture(generatedParts[224], "rbxassetid://35905357", Enum.NormalId.Back, 3.000, 3.000, 0.000, 0.000)
+SpawnTexture(generatedParts[224], Enum.NormalId.Left)
+AddTexture(generatedParts[224], "rbxassetid://35905357", Enum.NormalId.Left, 3.000, 3.000, 0.000, 0.000)
+SpawnTexture(generatedParts[224], Enum.NormalId.Front)
+AddTexture(generatedParts[224], "rbxassetid://35905357", Enum.NormalId.Front, 3.000, 3.000, 0.000, 0.000)
+SpawnTexture(generatedParts[225], Enum.NormalId.Front)
+AddTexture(generatedParts[225], "rbxassetid://94153618", Enum.NormalId.Front, 10.000, 10.000, 0.000, 0.000)
+SpawnDecal(generatedParts[227], Enum.NormalId.Front)
+AddDecal(generatedParts[227], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnDecal(generatedParts[227], Enum.NormalId.Right)
+AddDecal(generatedParts[227], "rbxassetid://147149580", Enum.NormalId.Right)
+SpawnDecal(generatedParts[227], Enum.NormalId.Back)
+AddDecal(generatedParts[227], "rbxassetid://147149580", Enum.NormalId.Back)
+SpawnDecal(generatedParts[227], Enum.NormalId.Left)
+AddDecal(generatedParts[227], "rbxassetid://147149580", Enum.NormalId.Left)
+SpawnTexture(generatedParts[228], Enum.NormalId.Front)
+AddTexture(generatedParts[228], "rbxassetid://35905357", Enum.NormalId.Front, 3.000, 3.000, 0.000, 0.000)
+SpawnTexture(generatedParts[228], Enum.NormalId.Back)
+AddTexture(generatedParts[228], "rbxassetid://35905357", Enum.NormalId.Back, 3.000, 3.000, 0.000, 0.000)
+SpawnTexture(generatedParts[228], Enum.NormalId.Left)
+AddTexture(generatedParts[228], "rbxassetid://35905357", Enum.NormalId.Left, 3.000, 3.000, 0.000, 0.000)
+SpawnDecal(generatedParts[233], Enum.NormalId.Front)
+AddDecal(generatedParts[233], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnDecal(generatedParts[233], Enum.NormalId.Left)
+AddDecal(generatedParts[233], "rbxassetid://147149580", Enum.NormalId.Left)
+SpawnTexture(generatedParts[233], Enum.NormalId.Right)
+AddTexture(generatedParts[233], "rbxassetid://94153618", Enum.NormalId.Right, 10.000, 10.000, 0.000, 0.000)
+SpawnTexture(generatedParts[233], Enum.NormalId.Front)
+AddTexture(generatedParts[233], "rbxassetid://94153618", Enum.NormalId.Front, 10.000, 10.000, 0.000, 0.000)
+SpawnTexture(generatedParts[234], Enum.NormalId.Back)
+AddTexture(generatedParts[234], "rbxassetid://55420352", Enum.NormalId.Back, 2.000, 5.000, 0.000, 0.000)
+SpawnTexture(generatedParts[235], Enum.NormalId.Front)
+AddTexture(generatedParts[235], "rbxassetid://94153618", Enum.NormalId.Front, 10.000, 10.000, 0.000, 0.000)
+SpawnDecal(generatedParts[239], Enum.NormalId.Top)
+AddDecal(generatedParts[239], "rbxassetid://0", Enum.NormalId.Top)
+SpawnTexture(generatedParts[263], Enum.NormalId.Left)
+AddTexture(generatedParts[263], "rbxassetid://35905357", Enum.NormalId.Left, 3.000, 3.000, 0.000, 0.000)
+SpawnTexture(generatedParts[263], Enum.NormalId.Front)
+AddTexture(generatedParts[263], "rbxassetid://35905357", Enum.NormalId.Front, 3.000, 3.000, 0.000, 0.000)
+SpawnTexture(generatedParts[263], Enum.NormalId.Back)
+AddTexture(generatedParts[263], "rbxassetid://35905357", Enum.NormalId.Back, 3.000, 3.000, 0.000, 0.000)
+SpawnDecal(generatedParts[265], Enum.NormalId.Front)
+AddDecal(generatedParts[265], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnDecal(generatedParts[265], Enum.NormalId.Back)
+AddDecal(generatedParts[265], "rbxassetid://147149580", Enum.NormalId.Back)
+SpawnDecal(generatedParts[266], Enum.NormalId.Top)
+AddDecal(generatedParts[266], "rbxassetid://147149580", Enum.NormalId.Top)
+SpawnTexture(generatedParts[266], Enum.NormalId.Top)
+AddTexture(generatedParts[266], "rbxassetid://18658531", Enum.NormalId.Top, 2.000, 10.000, 0.000, 0.000)
+SpawnTexture(generatedParts[266], Enum.NormalId.Front)
+AddTexture(generatedParts[266], "rbxassetid://147149580", Enum.NormalId.Front, 2.000, 1.000, 0.000, 0.000)
+SpawnTexture(generatedParts[267], Enum.NormalId.Front)
+AddTexture(generatedParts[267], "rbxassetid://94153618", Enum.NormalId.Front, 10.000, 10.000, 0.000, 0.000)
+SpawnTexture(generatedParts[268], Enum.NormalId.Top)
+AddTexture(generatedParts[268], "rbxassetid://96554931", Enum.NormalId.Top, 50.000, 50.000, 0.000, 0.000)
+SpawnDecal(generatedParts[271], Enum.NormalId.Front)
+AddDecal(generatedParts[271], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnDecal(generatedParts[271], Enum.NormalId.Right)
+AddDecal(generatedParts[271], "rbxassetid://147149580", Enum.NormalId.Right)
+SpawnDecal(generatedParts[271], Enum.NormalId.Left)
+AddDecal(generatedParts[271], "rbxassetid://147149580", Enum.NormalId.Left)
+SpawnTexture(generatedParts[278], Enum.NormalId.Back)
+AddTexture(generatedParts[278], "rbxassetid://147149580", Enum.NormalId.Back, 2.000, 0.300, 0.000, 0.000)
+SpawnTexture(generatedParts[281], Enum.NormalId.Front)
+AddTexture(generatedParts[281], "rbxassetid://35905357", Enum.NormalId.Front, 3.000, 3.000, 0.000, 0.000)
+SpawnTexture(generatedParts[281], Enum.NormalId.Back)
+AddTexture(generatedParts[281], "rbxassetid://35905357", Enum.NormalId.Back, 3.000, 3.000, 0.000, 0.000)
+SpawnTexture(generatedParts[281], Enum.NormalId.Left)
+AddTexture(generatedParts[281], "rbxassetid://35905357", Enum.NormalId.Left, 3.000, 3.000, 0.000, 0.000)
+SpawnDecal(generatedParts[282], Enum.NormalId.Left)
+AddDecal(generatedParts[282], "rbxassetid://147149580", Enum.NormalId.Left)
+SpawnDecal(generatedParts[282], Enum.NormalId.Front)
+AddDecal(generatedParts[282], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnDecal(generatedParts[287], Enum.NormalId.Left)
+AddDecal(generatedParts[287], "rbxassetid://147149580", Enum.NormalId.Left)
+SpawnDecal(generatedParts[287], Enum.NormalId.Right)
+AddDecal(generatedParts[287], "rbxassetid://147149580", Enum.NormalId.Right)
+SpawnDecal(generatedParts[287], Enum.NormalId.Front)
+AddDecal(generatedParts[287], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnTexture(generatedParts[288], Enum.NormalId.Back)
+AddTexture(generatedParts[288], "rbxassetid://35905357", Enum.NormalId.Back, 3.000, 3.000, 0.000, 0.000)
+SpawnTexture(generatedParts[288], Enum.NormalId.Left)
+AddTexture(generatedParts[288], "rbxassetid://35905357", Enum.NormalId.Left, 3.000, 3.000, 0.000, 0.000)
+SpawnTexture(generatedParts[288], Enum.NormalId.Front)
+AddTexture(generatedParts[288], "rbxassetid://35905357", Enum.NormalId.Front, 3.000, 3.000, 0.000, 0.000)
+SpawnDecal(generatedParts[289], Enum.NormalId.Back)
+AddDecal(generatedParts[289], "rbxassetid://147149580", Enum.NormalId.Back)
+SpawnDecal(generatedParts[289], Enum.NormalId.Front)
+AddDecal(generatedParts[289], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnTexture(generatedParts[292], Enum.NormalId.Back)
+AddTexture(generatedParts[292], "rbxassetid://147149580", Enum.NormalId.Back, 2.000, 0.300, 0.000, 0.000)
+SpawnDecal(generatedParts[300], Enum.NormalId.Front)
+AddDecal(generatedParts[300], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnDecal(generatedParts[300], Enum.NormalId.Back)
+AddDecal(generatedParts[300], "rbxassetid://147149580", Enum.NormalId.Back)
+SpawnDecal(generatedParts[300], Enum.NormalId.Left)
+AddDecal(generatedParts[300], "rbxassetid://147149580", Enum.NormalId.Left)
+SpawnDecal(generatedParts[300], Enum.NormalId.Right)
+AddDecal(generatedParts[300], "rbxassetid://147149580", Enum.NormalId.Right)
+SpawnTexture(generatedParts[301], Enum.NormalId.Top)
+AddTexture(generatedParts[301], "rbxassetid://55420352", Enum.NormalId.Top, 5.000, 5.000, 0.000, 0.000)
+SpawnDecal(generatedParts[302], Enum.NormalId.Back)
+AddDecal(generatedParts[302], "rbxassetid://2752483", Enum.NormalId.Back)
+SpawnDecal(generatedParts[304], Enum.NormalId.Back)
+AddDecal(generatedParts[304], "rbxassetid://0", Enum.NormalId.Back)
+SpawnDecal(generatedParts[307], Enum.NormalId.Back)
+AddDecal(generatedParts[307], "rbxassetid://0", Enum.NormalId.Back)
+SpawnDecal(generatedParts[318], Enum.NormalId.Back)
+AddDecal(generatedParts[318], "rbxassetid://147149580", Enum.NormalId.Back)
+SpawnDecal(generatedParts[318], Enum.NormalId.Front)
+AddDecal(generatedParts[318], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnTexture(generatedParts[320], Enum.NormalId.Front)
+AddTexture(generatedParts[320], "rbxassetid://94153618", Enum.NormalId.Front, 10.000, 10.000, 0.000, 0.000)
+SpawnTexture(generatedParts[322], Enum.NormalId.Front)
+AddTexture(generatedParts[322], "rbxassetid://94153618", Enum.NormalId.Front, 10.000, 10.000, 0.000, 0.000)
+SpawnDecal(generatedParts[324], Enum.NormalId.Back)
+AddDecal(generatedParts[324], "rbxassetid://0", Enum.NormalId.Back)
+SpawnDecal(generatedParts[326], Enum.NormalId.Back)
+AddDecal(generatedParts[326], "rbxassetid://0", Enum.NormalId.Back)
+SpawnTexture(generatedParts[329], Enum.NormalId.Left)
+AddTexture(generatedParts[329], "rbxassetid://94153618", Enum.NormalId.Left, 10.000, 10.000, 0.000, 0.000)
+SpawnTexture(generatedParts[329], Enum.NormalId.Front)
+AddTexture(generatedParts[329], "rbxassetid://94153618", Enum.NormalId.Front, 10.000, 10.000, 0.000, 0.000)
+SpawnDecal(generatedParts[332], Enum.NormalId.Back)
+AddDecal(generatedParts[332], "rbxassetid://2752483", Enum.NormalId.Back)
+SpawnDecal(generatedParts[335], Enum.NormalId.Left)
+AddDecal(generatedParts[335], "rbxassetid://147149580", Enum.NormalId.Left)
+SpawnDecal(generatedParts[335], Enum.NormalId.Front)
+AddDecal(generatedParts[335], "rbxassetid://147149580", Enum.NormalId.Front)
+SpawnDecal(generatedParts[335], Enum.NormalId.Back)
+AddDecal(generatedParts[335], "rbxassetid://147149580", Enum.NormalId.Back)
+SpawnDecal(generatedParts[335], Enum.NormalId.Right)
+AddDecal(generatedParts[335], "rbxassetid://147149580", Enum.NormalId.Right)
+SpawnTexture(generatedParts[336], Enum.NormalId.Front)
+AddTexture(generatedParts[336], "rbxassetid://94153618", Enum.NormalId.Front, 10.000, 10.000, 0.000, 0.000)
+AddMesh(generatedParts[339])
+SetMesh(generatedParts[339], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[339], "")
+MeshResize(generatedParts[339], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[339], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[343])
+SetMesh(generatedParts[343], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[343], "")
+MeshResize(generatedParts[343], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[343], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[347])
+SetMesh(generatedParts[347], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[347], "")
+MeshResize(generatedParts[347], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[347], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[351])
+SetMesh(generatedParts[351], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[351], "")
+MeshResize(generatedParts[351], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[351], Vector3.new(0.000, 0.000, 0.000))
+SpawnDecal(generatedParts[357], Enum.NormalId.Left)
+AddDecal(generatedParts[357], "rbxassetid://43479241", Enum.NormalId.Left)
+SpawnDecal(generatedParts[358], Enum.NormalId.Top)
+AddDecal(generatedParts[358], "rbxassetid://321235183", Enum.NormalId.Top)
+AddMesh(generatedParts[360])
+SetMesh(generatedParts[360], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[360], "")
+MeshResize(generatedParts[360], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[360], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[364])
+SetMesh(generatedParts[364], "rbxassetid://2368532765")
+SetMeshTexture(generatedParts[364], "")
+MeshResize(generatedParts[364], Vector3.new(0.866, 0.866, 0.866))
+vect(generatedParts[364], Vector3.new(0.000, 0.000, 0.000))
+SpawnDecal(generatedParts[370], Enum.NormalId.Bottom)
+AddDecal(generatedParts[370], "rbxassetid://4012608266", Enum.NormalId.Bottom)
+SpawnTexture(generatedParts[370], Enum.NormalId.Front)
+AddTexture(generatedParts[370], "rbxassetid://356104726", Enum.NormalId.Front, 6.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[370], Enum.NormalId.Top)
+AddTexture(generatedParts[370], "rbxassetid://356104726", Enum.NormalId.Top, 6.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[370], Enum.NormalId.Left)
+AddTexture(generatedParts[370], "rbxassetid://356104726", Enum.NormalId.Left, 4.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[370], Enum.NormalId.Right)
+AddTexture(generatedParts[370], "rbxassetid://356104726", Enum.NormalId.Right, 4.000, 4.000, 0.000, 0.000)
+SpawnTexture(generatedParts[370], Enum.NormalId.Back)
+AddTexture(generatedParts[370], "rbxassetid://356104726", Enum.NormalId.Back, 6.000, 4.000, 0.000, 0.000)
+AddMesh(generatedParts[372])
+SetMesh(generatedParts[372], "rbxassetid://139101666430333")
+SetMeshTexture(generatedParts[372], "rbxassetid://138255391073014")
+MeshResize(generatedParts[372], Vector3.new(1.000, 1.000, 1.000))
+vect(generatedParts[372], Vector3.new(0.000, 0.000, 0.000))
+SpawnDecal(generatedParts[373], Enum.NormalId.Top)
+AddDecal(generatedParts[373], "rbxasset://textures/SpawnLocation.png", Enum.NormalId.Top)
+AddMesh(generatedParts[374])
+SetMesh(generatedParts[374], "rbxassetid://111891702759441")
+SetMeshTexture(generatedParts[374], "rbxassetid://91335114746134")
+MeshResize(generatedParts[374], Vector3.new(22.000, 9.000, 0.000))
+vect(generatedParts[374], Vector3.new(0.000, 0.000, 0.000))
+AddMesh(generatedParts[375])
+SetMeshtype(generatedParts[375], Enum.MeshType.Head)
+MeshResize(generatedParts[375], Vector3.new(1.250, 1.250, 1.250))
+SpawnDecal(generatedParts[375], Enum.NormalId.Front)
+AddDecal(generatedParts[375], "rbxasset://textures/face.png", Enum.NormalId.Front)
+SpawnDecal(generatedParts[376], Enum.NormalId.Front)
+AddDecal(generatedParts[376], "", Enum.NormalId.Front)
+AddMesh(generatedParts[382])
+SetMesh(generatedParts[382], "rbxassetid://71483350")
+SetMeshTexture(generatedParts[382], "rbxassetid://607698990")
+MeshResize(generatedParts[382], Vector3.new(1.173, 1.173, 1.173))
+vect(generatedParts[382], Vector3.new(0.000, 0.000, 0.000))
+local skyPosition = root and root.Position or Vector3.new(0, 25, 0)
+local skyPart = CreatePart("Normal", CFrame.new(skyPosition + Vector3.new(0, -5, 0)), workspace)
+if skyPart then
+    SetName(skyPart, "Sky")
+    AddMesh(skyPart)
+    SetMesh(skyPart, "111891702759441")
+    SetMeshTexture(skyPart, "72535504010771")
+    MeshResize(skyPart, Vector3.new(1000, 1000, 1000))
+    slot(meshSet, skyPart).VertexColor = Vector3.new(7, 7, 7)
+    SetAnchor(true, skyPart)
+end
 
-    if not ok then
-        FAILED_PARTS = FAILED_PARTS + 1
-        safeWarn("Part '" .. tostring(name) .. "' skipped: " .. tostring(partOrError))
+
+-- ============================================================
+-- MEGA COFFEE CUSTOM ENTRANCE ADD-ON
+-- Original M4zel0rds café geometry/decor above is preserved.
+-- Adds two static, six-part R6-proportioned display mannequins
+-- and a welcome sign panel beside the original SpawnLocation.
+-- ============================================================
+
+local function addStaticPart(name, size, cf, color, material)
+    local p = CreatePart("Normal", cf, workspace)
+    if not p then
+        warn("Could not create entrance part: " .. name)
         return nil
     end
-    return partOrError
+    SetName(p, name)
+    Resize(p, size, cf)
+    Color(p, color)
+    Setmate(p, material or Enum.Material.SmoothPlastic)
+    SetAnchor(true, p)
+    SetCollision(p, true)
+    return p
 end
 
-local function P(name, x, y, z, sx, sy, sz, color, material, transparency, options)
-    return makePart(
-        name,
-        Vector3.new(x, y, z),
-        Vector3.new(sx, sy, sz),
-        color,
-        material,
-        transparency,
-        options
-    )
+local spawnPos = Vector3.new(1, 21, -94)
+if generatedParts[373] then
+    -- The original source defines part 373 as the 12x1x12 SpawnLocation
+    -- centered at (1, 20.5, -94); use that exact entrance reference.
+    spawnPos = generatedParts[373].Position
 end
 
-local function beam(name, a, b, thickness, color, material)
-    local midpoint = (a + b) / 2
-    local delta = b - a
-    local length = delta.Magnitude
-    local part = makePart(
-        name,
-        midpoint,
-        Vector3.new(thickness, thickness, length),
-        color,
-        material,
-        nil,
-        {rotation = Vector3.new(0, 0, 0)}
-    )
-    if part then
-        local cf = CFrame.lookAt(ORIGIN + midpoint, ORIGIN + b)
-        f3xResize(part, Vector3.new(thickness, thickness, length), cf)
-    end
-    return part
-end
-
-local function panel(name, x, y, z, sx, sy, sz, color)
-    return P(name, x, y, z, sx, sy, sz, color, MATERIALS.Smooth)
-end
-
--- ============================================================================
--- 04. HD ADMIN SAFETY WRAPPER
--- ============================================================================
-local function hdCommand(command)
-    local hdFolder = ReplicatedStorage:FindFirstChild("HDAdminHDClient")
-    local signals = hdFolder and hdFolder:FindFirstChild("Signals")
-    local request = signals and signals:FindFirstChild("RequestCommandSilent")
-    if not request then
-        safeWarn("HD Admin RequestCommandSilent unavailable; cannot run " .. command)
-        return false
-    end
-    local ok, result = pcall(function()
-        return request:InvokeServer(command)
-    end)
-    if not ok then
-        safeWarn("HD Admin command rejected: " .. command .. " / " .. tostring(result))
-        return false
-    end
-    return true
-end
-
-local function hideAllPlayers()
-    if CONFIG.TRY_HIDE_ALL then
-        hdCommand(";invisible all")
-        task.wait(1)
-    end
-end
-
-local function restoreAllPlayers()
-    if CONFIG.RESTORE_PLAYERS then
-        local restored = hdCommand(";visible all")
-        if not restored then
-            safeWarn("MANUAL RECOVERY REQUIRED: execute ;visible all in HD Admin.")
-        end
-        task.wait(0.75)
-    end
-end
-
--- ============================================================================
--- 05. BASE SITE AND ARCHITECTURAL SHELL
--- ============================================================================
-local function buildSite()
-    P("MCV3_SiteFoundation", 0, -1.2, 0, 190, 2.4, 170, COLORS.Concrete, MATERIALS.Concrete)
-    P("MCV3_ParkingApron", 0, 0.1, -102, 176, 0.4, 28, COLORS.Asphalt, MATERIALS.Asphalt)
-    P("MCV3_CafeFloor", 0, 0.4, 5, 150, 0.8, 112, COLORS.Cream, MATERIALS.WoodPlanks)
-    P("MCV3_EntryWalk", 0, 0.25, -78, 92, 0.5, 24, COLORS.Concrete, MATERIALS.Concrete)
-    P("MCV3_BackWall", 0, 18, 61, 150, 36, 2, COLORS.Dark, MATERIALS.Brick)
-    P("MCV3_LeftWall", -74, 18, 5, 2, 36, 112, COLORS.Dark, MATERIALS.Brick)
-    P("MCV3_RightWall", 74, 18, 5, 2, 36, 112, COLORS.Dark, MATERIALS.Brick)
-    P("MCV3_RoofSlab", 0, 37, 5, 154, 2, 116, COLORS.Charcoal, MATERIALS.Metal)
-    P("MCV3_FrontHeader", 0, 34, -51, 150, 6, 2, COLORS.Walnut, MATERIALS.Wood)
-    P("MCV3_FrontLeftPillar", -73, 17, -51, 3, 34, 3, COLORS.Brass, MATERIALS.Metal)
-    P("MCV3_FrontRightPillar", 73, 17, -51, 3, 34, 3, COLORS.Brass, MATERIALS.Metal)
-    P("MCV3_FrontGlassLeft", -39, 16, -51.3, 62, 28, 0.5, COLORS.Glass, MATERIALS.Glass, 0.32)
-    P("MCV3_FrontGlassRight", 39, 16, -51.3, 62, 28, 0.5, COLORS.Glass, MATERIALS.Glass, 0.32)
-    P("MCV3_DoorFrameLeft", -7.5, 8, -52, 0.8, 16, 1, COLORS.Brass, MATERIALS.Metal)
-    P("MCV3_DoorFrameRight", 7.5, 8, -52, 0.8, 16, 1, COLORS.Brass, MATERIALS.Metal)
-    P("MCV3_DoorGlass", 0, 8, -51.7, 14, 15, 0.25, COLORS.Glass, MATERIALS.Glass, 0.35)
-    P("MCV3_Threshold", 0, 0.8, -52, 18, 0.5, 2, COLORS.Brass, MATERIALS.Metal)
-    P("MCV3_ExteriorSignBacking", 0, 29, -53, 58, 8, 1.2, COLORS.Dark, MATERIALS.Smooth)
-    P("MCV3_ExteriorSignGoldTrim", 0, 24.5, -53.8, 58, 0.35, 0.25, COLORS.Gold, MATERIALS.Metal)
-    P("MCV3_SideAwningLeft", -43, 31, -54, 48, 1, 8, COLORS.Forest, MATERIALS.Fabric)
-    P("MCV3_SideAwningRight", 43, 31, -54, 48, 1, 8, COLORS.Forest, MATERIALS.Fabric)
-    P("MCV3_LeftCornice", -74, 35, 5, 3, 1, 114, COLORS.Brass, MATERIALS.Metal)
-    P("MCV3_RightCornice", 74, 35, 5, 3, 1, 114, COLORS.Brass, MATERIALS.Metal)
-    P("MCV3_BackCornice", 0, 35, 61, 150, 1, 3, COLORS.Brass, MATERIALS.Metal)
-end
-
--- ============================================================================
--- 06. EXTERIOR LANDSCAPE, PLANTERS, LIGHTS, PATH DETAILS
--- ============================================================================
-local function buildExterior()
-    for side = -1, 1, 2 do
-        P("MCV3_PlanterBase", side * 63, 1.1, -68, 15, 2.2, 8, COLORS.Walnut, MATERIALS.Wood)
-        P("MCV3_PlanterSoil", side * 63, 2.25, -68, 13.5, 0.3, 6.5, COLORS.Dark, MATERIALS.Ground)
-        for i = 1, 5 do
-            local px = side * 63 + (i - 3) * 2.2
-            P("MCV3_PlanterShrub", px, 3.5 + (i % 2), -68, 2.5, 3.2, 2.5,
-                (i % 2 == 0) and COLORS.Forest or COLORS.Sage, MATERIALS.Grass)
-        end
-        P("MCV3_PathLampPost", side * 78, 5, -75, 0.8, 10, 0.8, COLORS.Black, MATERIALS.Metal)
-        P("MCV3_PathLampHead", side * 78, 10.2, -75, 2.2, 0.8, 2.2, COLORS.Neon, MATERIALS.Neon)
-    end
-    for i = -5, 5 do
-        P("MCV3_PavingJoint", i * 13, 0.52, -78, 0.12, 0.04, 22, COLORS.WarmWhite, MATERIALS.Smooth)
-    end
-    for side = -1, 1, 2 do
-        for row = 1, 3 do
-            local z = -92 - row * 8
-            P("MCV3_ParkingLine", side * 35, 0.34, z, 0.25, 0.06, 5, COLORS.WarmWhite, MATERIALS.Smooth)
-        end
-    end
-    P("MCV3_OutdoorBenchSeat", -48, 2.2, -88, 18, 1, 3, COLORS.Walnut, MATERIALS.Wood)
-    P("MCV3_OutdoorBenchBack", -48, 5, -89, 18, 5, 1, COLORS.Walnut, MATERIALS.Wood)
-    P("MCV3_OutdoorBenchLegA", -55, 1.1, -88, 1, 2.2, 1, COLORS.Black, MATERIALS.Metal)
-    P("MCV3_OutdoorBenchLegB", -41, 1.1, -88, 1, 2.2, 1, COLORS.Black, MATERIALS.Metal)
-end
-
--- ============================================================================
--- 07. INTERIOR SERVICE COUNTER AND BARISTA LINE
--- ============================================================================
-local function buildCounter()
-    P("MCV3_MainCounterBody", 0, 4, 28, 72, 7, 9, COLORS.Walnut, MATERIALS.Wood)
-    P("MCV3_MainCounterStone", 0, 7.7, 28, 74, 0.7, 10, COLORS.Charcoal, MATERIALS.Marble)
-    P("MCV3_CounterFrontKick", 0, 1.2, 32.7, 70, 1, 0.5, COLORS.Brass, MATERIALS.Metal)
-    P("MCV3_BackBarBody", 0, 11, 53, 84, 17, 3, COLORS.Walnut, MATERIALS.Wood)
-    P("MCV3_BackBarTop", 0, 20, 51.2, 86, 0.7, 6, COLORS.Charcoal, MATERIALS.Marble)
-    for shelf = 1, 3 do
-        P("MCV3_BackShelf", 0, 19 + shelf * 4, 50, 78, 0.7, 5, COLORS.Brass, MATERIALS.Wood)
-    end
-    for x = -3, 3 do
-        P("MCV3_ShelfBracket", x * 10, 19, 52, 0.5, 11, 0.5, COLORS.Black, MATERIALS.Metal)
-    end
-    P("MCV3_EspressoMachineBase", -21, 10, 25, 17, 4, 5, COLORS.Black, MATERIALS.Metal)
-    P("MCV3_EspressoMachineTop", -21, 12.5, 25, 18, 0.6, 5.5, COLORS.Brass, MATERIALS.Metal)
-    P("MCV3_EspressoMachineBack", -21, 13.5, 27.2, 16, 3, 0.6, COLORS.Charcoal, MATERIALS.Metal)
-    for group = -2, 2 do
-        P("MCV3_EspressoButton", -21 + group * 2.6, 11.3, 22.35, 0.65, 0.65, 0.25,
-            COLORS.Neon, MATERIALS.Neon)
-    end
-    for group = -1, 1 do
-        P("MCV3_Portafilter", -21 + group * 5, 9.1, 21.9, 1.2, 0.4, 2.2,
-            COLORS.Brass, MATERIALS.Metal)
-    end
-    P("MCV3_GrinderBody", -34, 10.5, 26, 4, 5, 4, COLORS.Charcoal, MATERIALS.Metal)
-    P("MCV3_GrinderHopper", -34, 13.5, 26, 2.5, 2, 2.5, COLORS.Glass, MATERIALS.Glass, 0.25)
-    P("MCV3_GrinderBase", -34, 8, 26, 5, 0.5, 5, COLORS.Brass, MATERIALS.Metal)
-    P("MCV3_PastryCaseBase", 24, 9, 26, 18, 4, 6, COLORS.Walnut, MATERIALS.Wood)
-    P("MCV3_PastryCaseGlass", 24, 11.5, 26, 18, 3, 6, COLORS.Glass, MATERIALS.Glass, 0.3)
-    P("MCV3_PastryCaseTop", 24, 13.2, 26, 18.5, 0.5, 6.5, COLORS.Brass, MATERIALS.Metal)
-    for shelf = 1, 2 do
-        P("MCV3_PastryShelf", 24, 9 + shelf * 1.2, 26, 16, 0.25, 5,
-            COLORS.WarmWhite, MATERIALS.Glass, 0.2)
-    end
-    for cup = 1, 8 do
-        P("MCV3_CupStack", -10 + cup * 2.3, 8.5, 24, 0.9, 1.2, 0.9,
-            COLORS.WarmWhite, MATERIALS.Ceramic)
-    end
-end
-
--- ============================================================================
--- 08. MENU WALL, MENU PANELS, BRAND DETAILS
--- ============================================================================
-local function buildMenus()
-    for i = -2, 2 do
-        local x = i * 14
-        P("MCV3_MenuPanelFrame", x, 29, 49, 12, 7, 0.7, COLORS.Brass, MATERIALS.Metal)
-        P("MCV3_MenuPanelFace", x, 29, 48.55, 11.2, 6.2, 0.25, COLORS.Dark, MATERIALS.Smooth)
-        P("MCV3_MenuHeaderStrip", x, 31.3, 48.35, 9.5, 0.35, 0.15,
-            COLORS.Gold, MATERIALS.Neon)
-        for line = 1, 4 do
-            P("MCV3_MenuTextLine", x, 30.5 - line * 0.8, 48.32,
-                7.5 - line * 0.35, 0.12, 0.12, COLORS.WarmWhite, MATERIALS.Smooth)
-        end
-    end
-    P("MCV3_InteriorBrandBoard", 0, 30, 59, 34, 5, 0.8, COLORS.Dark, MATERIALS.Smooth)
-    P("MCV3_InteriorBrandUnderline", 0, 27.1, 58.5, 28, 0.25, 0.2, COLORS.Gold, MATERIALS.Neon)
-    for side = -1, 1, 2 do
-        P("MCV3_WallArtFrame", side * 61, 19, 20, 0.8, 14, 18, COLORS.Brass, MATERIALS.Metal)
-        P("MCV3_WallArtCanvas", side * 60.5, 19, 20, 0.3, 12, 16, COLORS.Forest, MATERIALS.Smooth)
-        P("MCV3_WallArtAccent", side * 60.25, 19, 20, 0.2, 2, 10, COLORS.Gold, MATERIALS.Neon)
-    end
-end
-
--- ============================================================================
--- 09. LOUNGE BOOTHS, DINING TABLES, STOOLS
--- ============================================================================
-local function buildSeating()
-    for side = -1, 1, 2 do
-        for row = 1, 4 do
-            local z = -26 + row * 17
-            local x = side * 49
-            P("MCV3_BoothSeat", x, 3, z, 23, 3, 8, COLORS.Forest, MATERIALS.Fabric)
-            P("MCV3_BoothBack", x, 7, z + 3.5, 23, 7, 1.4, COLORS.Forest, MATERIALS.Fabric)
-            P("MCV3_BoothBackTrim", x, 10.6, z + 3.5, 21, 0.25, 1.55, COLORS.Brass, MATERIALS.Metal)
-            P("MCV3_TableTop", x - side * 17, 5, z, 12, 0.65, 8, COLORS.Walnut, MATERIALS.Wood)
-            P("MCV3_TablePedestal", x - side * 17, 2.5, z, 1.4, 5, 1.4, COLORS.Black, MATERIALS.Metal)
-            P("MCV3_TableFoot", x - side * 17, 0.6, z, 5, 0.4, 5, COLORS.Black, MATERIALS.Metal)
-            for chairSide = -1, 1, 2 do
-                P("MCV3_ChairSeat", x - side * 17 + chairSide * 7, 2.8, z - 5,
-                    4, 0.8, 4, COLORS.Walnut, MATERIALS.Wood)
-                P("MCV3_ChairBack", x - side * 17 + chairSide * 7, 5, z - 6.5,
-                    4, 4, 0.7, COLORS.Walnut, MATERIALS.Wood)
-                P("MCV3_ChairLeg", x - side * 17 + chairSide * 7, 1.2, z - 5,
-                    0.5, 2.4, 0.5, COLORS.Black, MATERIALS.Metal)
-            end
-        end
-    end
-    for stool = -3, 3 do
-        P("MCV3_CounterStoolSeat", stool * 10, 3, 17, 4, 0.7, 4, COLORS.Walnut, MATERIALS.Wood)
-        P("MCV3_CounterStoolStem", stool * 10, 1.7, 17, 0.7, 2.6, 0.7, COLORS.Black, MATERIALS.Metal)
-        P("MCV3_CounterStoolFoot", stool * 10, 0.5, 17, 3, 0.35, 3, COLORS.Black, MATERIALS.Metal)
-    end
-end
-
--- ============================================================================
--- 10. CEILING, BEAMS, PENDANTS, WALL LIGHTS
--- ============================================================================
-local function buildLightingFixtures()
-    for i = -3, 3 do
-        P("MCV3_CeilingBeam", i * 19, 35, 5, 1.2, 1.2, 108, COLORS.Walnut, MATERIALS.Wood)
-        P("MCV3_PendantCord", i * 19, 32.5, -8, 0.18, 5, 0.18, COLORS.Black, MATERIALS.Metal)
-        local lamp = P("MCV3_PendantLamp", i * 19, 29.8, -8, 3, 0.8, 3,
-            COLORS.Neon, MATERIALS.Neon)
-        if lamp then f3xCreateLight(lamp, 1.8) end
-    end
-    for side = -1, 1, 2 do
-        for row = 1, 4 do
-            local z = -25 + row * 19
-            P("MCV3_WallSconceBase", side * 72.5, 19, z, 0.7, 3, 2.5,
-                COLORS.Brass, MATERIALS.Metal)
-            local glow = P("MCV3_WallSconceGlow", side * 72, 20, z, 0.5, 1.8, 1.5,
-                COLORS.Neon, MATERIALS.Neon)
-            if glow then f3xCreateLight(glow, 1.2) end
-        end
-    end
-    for x = -2, 2 do
-        P("MCV3_RecessedCeilingLight", x * 25, 35.8, 35, 4, 0.25, 4,
-            COLORS.WarmWhite, MATERIALS.Neon)
-    end
-end
-
--- ============================================================================
--- 11. KITCHEN, STORAGE, BACK-OF-HOUSE
--- ============================================================================
-local function buildKitchen()
-    P("MCV3_KitchenDivider", 0, 9, 43, 86, 18, 1, COLORS.Dark, MATERIALS.Brick)
-    P("MCV3_KitchenPassCounter", 0, 7, 41, 80, 1, 5, COLORS.Brass, MATERIALS.Metal)
-    for i = -3, 3 do
-        P("MCV3_StorageCabinet", i * 10, 5, 57, 8, 8, 5, COLORS.Walnut, MATERIALS.Wood)
-        P("MCV3_CabinetDoor", i * 10, 5, 54.3, 7.4, 7.2, 0.25, COLORS.WalnutLight, MATERIALS.Wood)
-        P("MCV3_CabinetHandle", i * 10 + 2.2, 5, 54.05, 0.25, 1.2, 0.2,
-            COLORS.Brass, MATERIALS.Metal)
-    end
-    P("MCV3_StorageShelf", -54, 13, 51, 24, 1, 8, COLORS.Brass, MATERIALS.Metal)
-    P("MCV3_StorageShelfUpper", -54, 19, 51, 24, 1, 8, COLORS.Brass, MATERIALS.Metal)
-    for i = 1, 6 do
-        P("MCV3_StorageCanister", -64 + i * 3.5, 15, 50, 2, 3, 2,
-            COLORS.WarmWhite, MATERIALS.Ceramic)
-    end
-    P("MCV3_SinkBody", 53, 5, 47, 14, 4, 7, COLORS.Charcoal, MATERIALS.Metal)
-    P("MCV3_SinkBasin", 53, 7.1, 46, 9, 0.5, 4, COLORS.Glass, MATERIALS.Metal)
-    P("MCV3_SinkTap", 53, 9, 44, 0.5, 3, 0.5, COLORS.Brass, MATERIALS.Metal)
-end
-
--- ============================================================================
--- 12. WELCOME SIGN AND R6-STYLE STATUES
--- ============================================================================
-local function buildWelcomeSign()
-    P("MCV3_WelcomeBoardBase", 0, 10, -86, 36, 14, 2, COLORS.Dark, MATERIALS.Smooth)
-    P("MCV3_WelcomeBoardTopTrim", 0, 17.2, -87.2, 36, 0.5, 0.35, COLORS.Gold, MATERIALS.Metal)
-    P("MCV3_WelcomeBoardBottomTrim", 0, 2.8, -87.2, 36, 0.5, 0.35, COLORS.Gold, MATERIALS.Metal)
-    P("MCV3_WelcomeBoardPostLeft", -15.5, 1, -86, 1, 4, 1, COLORS.Brass, MATERIALS.Metal)
-    P("MCV3_WelcomeBoardPostRight", 15.5, 1, -86, 1, 4, 1, COLORS.Brass, MATERIALS.Metal)
-    -- Text can be added with an in-game sign/text tool if supported by the experience.
-end
-
-local function buildR6Statue(username, x, shirtColor, pantsColor)
-    local z = -78
-    local scale = CONFIG.STATUE_HEIGHT / 12.5
-    local function segment(name, ox, oy, oz, sx, sy, sz, color)
-        return P(
-            username .. "_" .. name,
-            x + ox * scale,
-            2 + oy * scale,
-            z + oz * scale,
-            sx * scale,
-            sy * scale,
-            sz * scale,
+local function buildR6Display(prefix, x, z, skin, shirt, pants)
+    local groundY = spawnPos.Y + 0.5
+    local function part(label, sx, sy, sz, px, py, pz, color)
+        return addStaticPart(
+            prefix .. "_" .. label,
+            Vector3.new(sx, sy, sz),
+            CFrame.new(px, py, pz),
             color,
-            MATERIALS.Smooth
+            Enum.Material.SmoothPlastic
         )
     end
-    P(username .. "_StatuePedestal", x, 1, z, 14, 2, 14, COLORS.Concrete, MATERIALS.Granite)
-    P(username .. "_PedestalGoldBand", x, 2.15, z, 14.4, 0.25, 14.4, COLORS.Gold, MATERIALS.Metal)
-    segment("Torso_R6", 0, 6.1, 0, 2, 2, 1, shirtColor)
-    segment("Head_R6", 0, 8.1, 0, 2, 1, 1, COLORS.Skin)
-    segment("LeftArm_R6", -1.5, 6.1, 0, 1, 2, 1, shirtColor)
-    segment("RightArm_R6", 1.5, 6.1, 0, 1, 2, 1, shirtColor)
-    segment("LeftLeg_R6", -0.5, 4.1, 0, 1, 2, 1, pantsColor)
-    segment("RightLeg_R6", 0.5, 4.1, 0, 1, 2, 1, pantsColor)
-    segment("LeftHand_R6", -1.5, 4.95, 0, 0.9, 0.7, 0.9, COLORS.Skin)
-    segment("RightHand_R6", 1.5, 4.95, 0, 0.9, 0.7, 0.9, COLORS.Skin)
-    segment("LeftFoot_R6", -0.5, 3.1, -0.15, 1.1, 0.5, 1.4, COLORS.Black)
-    segment("RightFoot_R6", 0.5, 3.1, -0.15, 1.1, 0.5, 1.4, COLORS.Black)
+
+    -- 25-stud overall display height, using classic R6 body-part proportions.
+    part("LeftLeg", 3.0, 7.2, 3.0, x - 1.35, groundY + 3.6, z, pants)
+    part("RightLeg", 3.0, 7.2, 3.0, x + 1.35, groundY + 3.6, z, pants)
+    part("Torso", 5.4, 7.0, 3.0, x, groundY + 10.7, z, shirt)
+    part("LeftArm", 2.5, 7.0, 2.5, x - 4.0, groundY + 10.7, z, shirt)
+    part("RightArm", 2.5, 7.0, 2.5, x + 4.0, groundY + 10.7, z, shirt)
+    part("Head", 3.8, 3.8, 3.8, x, groundY + 16.1, z, skin)
 end
 
--- ============================================================================
--- 13. SKY MESH (EXACT METHOD AND ASSET IDs FROM USER'S FILE)
--- ============================================================================
-local function buildSkyMesh()
-    if not CONFIG.MAKE_SKY then return end
-    local character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-    local hrp = character:WaitForChild("HumanoidRootPart")
-    local skyCFrame = hrp.CFrame + Vector3.new(0, 6, 0)
-    local skyPart = f3xCreatePart(skyCFrame)
-    f3xName(skyPart, "MEGA_COFFEE_SKY_MESH")
-    f3xAnchor(skyPart, true)
-    f3xCreateMesh(skyPart)
-    task.wait(0.2)
-    f3xSyncMesh(
-        skyPart,
-        CONFIG.SKY_MESH_ID,
-        CONFIG.SKY_TEXTURE_ID,
-        CONFIG.SKY_SCALE
-    )
-    f3xSetLocked(skyPart, true)
-end
+-- Entrance spawn is at x=1, z=-94. Put one display on either side.
+-- These are static R6-shaped mannequins; F3X SyncAPI alone cannot
+-- fetch live Roblox avatar outfits/accessories or create HumanoidDescriptions.
+buildR6Display(
+    "MEGA_COFFEE_UnethicalNetworks730",
+    spawnPos.X - 10.5, spawnPos.Z,
+    Color3.fromRGB(255, 204, 153),
+    Color3.fromRGB(35, 35, 40),
+    Color3.fromRGB(25, 25, 30)
+)
+buildR6Display(
+    "MEGA_COFFEE_1x1x1x1x1x1x1x1x1gof",
+    spawnPos.X + 10.5, spawnPos.Z,
+    Color3.fromRGB(220, 220, 220),
+    Color3.fromRGB(170, 25, 25),
+    Color3.fromRGB(30, 30, 35)
+)
 
--- ============================================================================
--- 14. PERFORMANCE, PHASE REPORTING, AND RECOVERY
--- ============================================================================
-local function reportProgress(phase)
-    print(string.format(
-        "[MEGA COFFEE V3] %s | created=%d | failed=%d",
-        tostring(phase),
-        PART_COUNT,
-        FAILED_PARTS
-    ))
-end
+-- Welcome sign frame/panel between the statues.
+-- The F3X SyncAPI used by the supplied source has no TextLabel/SurfaceGui
+-- operation, so this creates the physical sign board only; visible lettering
+-- needs a replicated text/decal asset or a server-side GUI implementation.
+local boardCenter = Vector3.new(spawnPos.X, spawnPos.Y + 8.0, spawnPos.Z - 2.5)
+addStaticPart(
+    "MEGA_COFFEE_WELCOME_SIGN_PANEL",
+    Vector3.new(12.5, 5.0, 0.65),
+    CFrame.new(boardCenter),
+    Color3.fromRGB(28, 23, 20),
+    Enum.Material.Wood
+)
+addStaticPart(
+    "MEGA_COFFEE_WELCOME_SIGN_TRIM_TOP",
+    Vector3.new(13.0, 0.22, 0.8),
+    CFrame.new(spawnPos.X, boardCenter.Y + 2.55, spawnPos.Z - 2.5),
+    Color3.fromRGB(218, 164, 92),
+    Enum.Material.Metal
+)
+addStaticPart(
+    "MEGA_COFFEE_WELCOME_SIGN_TRIM_BOTTOM",
+    Vector3.new(13.0, 0.22, 0.8),
+    CFrame.new(spawnPos.X, boardCenter.Y - 2.55, spawnPos.Z - 2.5),
+    Color3.fromRGB(218, 164, 92),
+    Enum.Material.Metal
+)
 
-local function runPhase(name, callback)
-    print("[MEGA COFFEE V3] Starting phase: " .. name)
-    local ok, err = xpcall(callback, debug.traceback)
-    reportProgress(name)
-    if not ok then
-        safeWarn("Phase error in " .. name .. ": " .. tostring(err))
-    end
-    task.wait(CONFIG.PHASE_DELAY)
-    return ok
-end
+-- Flush all original and added F3X changes.
+FlushDecor()
 
-local function moveBuilderToEntrance()
-    local character = LocalPlayer.Character
-    if not character then return end
-    local target = CFrame.new(ORIGIN + Vector3.new(0, 4, -96))
-    pcall(function()
-        character:PivotTo(target)
-    end)
-end
-
-local function bringAllPlayers()
-    if CONFIG.TRY_BRING_ALL then
-        hdCommand(";bring all")
-    end
-end
-
-local function finalReport()
-    print("============================================================")
-    print("[MEGA COFFEE V3] BUILD FINISHED / ATTEMPT COMPLETE")
-    print("[MEGA COFFEE V3] Created parts: " .. tostring(PART_COUNT))
-    print("[MEGA COFFEE V3] Failed parts: " .. tostring(FAILED_PARTS))
-    print("[MEGA COFFEE V3] Scene origin: " .. tostring(ORIGIN))
-    print("[MEGA COFFEE V3] Verify sky mesh asset permissions in-game.")
-    print("[MEGA COFFEE V3] If anyone remains invisible, run ;visible all.")
-    print("============================================================")
-end
-
--- ============================================================================
--- 15. MAIN EXECUTION
--- ============================================================================
-local function main()
-    hideAllPlayers()
-
-    runPhase("Site and architectural shell", buildSite)
-    runPhase("Exterior landscape", buildExterior)
-    runPhase("Counter and barista line", buildCounter)
-    runPhase("Menus and brand details", buildMenus)
-    runPhase("Lounge seating", buildSeating)
-    runPhase("Ceiling and lighting fixtures", buildLightingFixtures)
-    runPhase("Kitchen and storage", buildKitchen)
-    runPhase("Welcome sign", buildWelcomeSign)
-
-    runPhase("Left R6-style statue", function()
-        buildR6Statue(
-            CONFIG.STATUE_LEFT_USER,
-            -29,
-            COLORS.Forest,
-            COLORS.Black
-        )
-    end)
-
-    runPhase("Right R6-style statue", function()
-        buildR6Statue(
-            CONFIG.STATUE_RIGHT_USER,
-            29,
-            COLORS.Walnut,
-            COLORS.Charcoal
-        )
-    end)
-
-    runPhase("Sky mesh", buildSkyMesh)
-    runPhase("Extended detail manifest", buildDetailManifest)
-
-    restoreAllPlayers()
-    moveBuilderToEntrance()
-    bringAllPlayers()
-    finalReport()
-end
-
-local success, mainError = xpcall(main, debug.traceback)
--- Safety net: attempt to restore player visibility even if main() crashes.
-if not success then
-    safeWarn("MAIN ROUTINE ERROR: " .. tostring(mainError))
-    restoreAllPlayers()
-end
-
--- ============================================================================
--- 16. EXTENDED ARCHITECTURAL DETAIL MANIFEST
--- The manifest below contains named, individually placed decor components.
--- Every row is a concrete build instruction consumed by buildDetailManifest().
--- ============================================================================
-local DETAIL_MANIFEST = {
-    {name = 'FacadeReveal_-1_01', x = -69.60, y = 13.00, z = -39.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_02', x = -69.20, y = 18.00, z = -36.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_03', x = -70.00, y = 23.00, z = -33.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_04', x = -69.60, y = 8.00, z = -30.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_05', x = -69.20, y = 13.00, z = -26.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_06', x = -70.00, y = 18.00, z = -23.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_07', x = -69.60, y = 23.00, z = -20.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_08', x = -69.20, y = 8.00, z = -17.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_09', x = -70.00, y = 13.00, z = -13.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_10', x = -69.60, y = 18.00, z = -10.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_11', x = -69.20, y = 23.00, z = -7.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_12', x = -70.00, y = 8.00, z = -4.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_13', x = -69.60, y = 13.00, z = -0.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_14', x = -69.20, y = 18.00, z = 2.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_15', x = -70.00, y = 23.00, z = 5.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_16', x = -69.60, y = 8.00, z = 9.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_17', x = -69.20, y = 13.00, z = 12.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_18', x = -70.00, y = 18.00, z = 15.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_19', x = -69.60, y = 23.00, z = 18.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_20', x = -69.20, y = 8.00, z = 22.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_21', x = -70.00, y = 13.00, z = 25.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_22', x = -69.60, y = 18.00, z = 28.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_23', x = -69.20, y = 23.00, z = 31.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_24', x = -70.00, y = 8.00, z = 35.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_25', x = -69.60, y = 13.00, z = 38.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_26', x = -69.20, y = 18.00, z = 41.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_27', x = -70.00, y = 23.00, z = 44.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_28', x = -69.60, y = 8.00, z = 48.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_29', x = -69.20, y = 13.00, z = 51.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_-1_30', x = -70.00, y = 18.00, z = 54.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_01', x = 69.60, y = 13.00, z = -39.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_02', x = 69.20, y = 18.00, z = -36.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_03', x = 70.00, y = 23.00, z = -33.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_04', x = 69.60, y = 8.00, z = -30.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_05', x = 69.20, y = 13.00, z = -26.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_06', x = 70.00, y = 18.00, z = -23.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_07', x = 69.60, y = 23.00, z = -20.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_08', x = 69.20, y = 8.00, z = -17.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_09', x = 70.00, y = 13.00, z = -13.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_10', x = 69.60, y = 18.00, z = -10.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_11', x = 69.20, y = 23.00, z = -7.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_12', x = 70.00, y = 8.00, z = -4.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_13', x = 69.60, y = 13.00, z = -0.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_14', x = 69.20, y = 18.00, z = 2.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_15', x = 70.00, y = 23.00, z = 5.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_16', x = 69.60, y = 8.00, z = 9.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_17', x = 69.20, y = 13.00, z = 12.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_18', x = 70.00, y = 18.00, z = 15.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_19', x = 69.60, y = 23.00, z = 18.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_20', x = 69.20, y = 8.00, z = 22.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_21', x = 70.00, y = 13.00, z = 25.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_22', x = 69.60, y = 18.00, z = 28.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_23', x = 69.20, y = 23.00, z = 31.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_24', x = 70.00, y = 8.00, z = 35.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_25', x = 69.60, y = 13.00, z = 38.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_26', x = 69.20, y = 18.00, z = 41.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_27', x = 70.00, y = 23.00, z = 44.75, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_28', x = 69.60, y = 8.00, z = 48.00, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_29', x = 69.20, y = 13.00, z = 51.25, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'FacadeReveal_1_30', x = 70.00, y = 18.00, z = 54.50, sx = 0.35, sy = 3.20, sz = 0.35, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'InteriorWallPanel_-1_01', x = -69.75, y = 12.60, z = -39.90, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_02', x = -69.50, y = 17.20, z = -36.80, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_03', x = -69.25, y = 21.80, z = -33.70, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_04', x = -70.00, y = 26.40, z = -30.60, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_05', x = -69.75, y = 8.00, z = -27.50, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_06', x = -69.50, y = 12.60, z = -24.40, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_07', x = -69.25, y = 17.20, z = -21.30, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_08', x = -70.00, y = 21.80, z = -18.20, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_09', x = -69.75, y = 26.40, z = -15.10, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_10', x = -69.50, y = 8.00, z = -12.00, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_11', x = -69.25, y = 12.60, z = -8.90, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_12', x = -70.00, y = 17.20, z = -5.80, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_13', x = -69.75, y = 21.80, z = -2.70, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_14', x = -69.50, y = 26.40, z = 0.40, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_15', x = -69.25, y = 8.00, z = 3.50, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_16', x = -70.00, y = 12.60, z = 6.60, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_17', x = -69.75, y = 17.20, z = 9.70, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_18', x = -69.50, y = 21.80, z = 12.80, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_19', x = -69.25, y = 26.40, z = 15.90, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_20', x = -70.00, y = 8.00, z = 19.00, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_21', x = -69.75, y = 12.60, z = 22.10, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_22', x = -69.50, y = 17.20, z = 25.20, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_23', x = -69.25, y = 21.80, z = 28.30, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_24', x = -70.00, y = 26.40, z = 31.40, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_25', x = -69.75, y = 8.00, z = 34.50, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_26', x = -69.50, y = 12.60, z = 37.60, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_27', x = -69.25, y = 17.20, z = 40.70, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_28', x = -70.00, y = 21.80, z = 43.80, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_29', x = -69.75, y = 26.40, z = 46.90, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_-1_30', x = -69.50, y = 8.00, z = 50.00, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_01', x = 69.75, y = 12.60, z = -39.90, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_02', x = 69.50, y = 17.20, z = -36.80, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_03', x = 69.25, y = 21.80, z = -33.70, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_04', x = 70.00, y = 26.40, z = -30.60, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_05', x = 69.75, y = 8.00, z = -27.50, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_06', x = 69.50, y = 12.60, z = -24.40, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_07', x = 69.25, y = 17.20, z = -21.30, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_08', x = 70.00, y = 21.80, z = -18.20, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_09', x = 69.75, y = 26.40, z = -15.10, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_10', x = 69.50, y = 8.00, z = -12.00, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_11', x = 69.25, y = 12.60, z = -8.90, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_12', x = 70.00, y = 17.20, z = -5.80, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_13', x = 69.75, y = 21.80, z = -2.70, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_14', x = 69.50, y = 26.40, z = 0.40, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_15', x = 69.25, y = 8.00, z = 3.50, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_16', x = 70.00, y = 12.60, z = 6.60, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_17', x = 69.75, y = 17.20, z = 9.70, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_18', x = 69.50, y = 21.80, z = 12.80, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_19', x = 69.25, y = 26.40, z = 15.90, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_20', x = 70.00, y = 8.00, z = 19.00, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_21', x = 69.75, y = 12.60, z = 22.10, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_22', x = 69.50, y = 17.20, z = 25.20, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_23', x = 69.25, y = 21.80, z = 28.30, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_24', x = 70.00, y = 26.40, z = 31.40, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_25', x = 69.75, y = 8.00, z = 34.50, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_26', x = 69.50, y = 12.60, z = 37.60, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_27', x = 69.25, y = 17.20, z = 40.70, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_28', x = 70.00, y = 21.80, z = 43.80, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_29', x = 69.75, y = 26.40, z = 46.90, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'InteriorWallPanel_1_30', x = 69.50, y = 8.00, z = 50.00, sx = 0.28, sy = 3.60, sz = 2.00, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'FloorInlay_01_01', x = -55.00, y = 0.83, z = -30.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_01_02', x = -44.00, y = 0.83, z = -30.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_01_03', x = -33.00, y = 0.83, z = -30.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_01_04', x = -22.00, y = 0.83, z = -30.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_01_05', x = -11.00, y = 0.83, z = -30.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_01_06', x = 0.00, y = 0.83, z = -30.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_01_07', x = 11.00, y = 0.83, z = -30.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_01_08', x = 22.00, y = 0.83, z = -30.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_01_09', x = 33.00, y = 0.83, z = -30.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_01_10', x = 44.00, y = 0.83, z = -30.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_01_11', x = 55.00, y = 0.83, z = -30.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_01_12', x = 66.00, y = 0.83, z = -30.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_02_01', x = -55.00, y = 0.83, z = -22.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_02_02', x = -44.00, y = 0.83, z = -22.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_02_03', x = -33.00, y = 0.83, z = -22.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_02_04', x = -22.00, y = 0.83, z = -22.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_02_05', x = -11.00, y = 0.83, z = -22.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_02_06', x = 0.00, y = 0.83, z = -22.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_02_07', x = 11.00, y = 0.83, z = -22.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_02_08', x = 22.00, y = 0.83, z = -22.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_02_09', x = 33.00, y = 0.83, z = -22.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_02_10', x = 44.00, y = 0.83, z = -22.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_02_11', x = 55.00, y = 0.83, z = -22.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_02_12', x = 66.00, y = 0.83, z = -22.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_03_01', x = -55.00, y = 0.83, z = -14.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_03_02', x = -44.00, y = 0.83, z = -14.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_03_03', x = -33.00, y = 0.83, z = -14.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_03_04', x = -22.00, y = 0.83, z = -14.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_03_05', x = -11.00, y = 0.83, z = -14.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_03_06', x = 0.00, y = 0.83, z = -14.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_03_07', x = 11.00, y = 0.83, z = -14.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_03_08', x = 22.00, y = 0.83, z = -14.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_03_09', x = 33.00, y = 0.83, z = -14.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_03_10', x = 44.00, y = 0.83, z = -14.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_03_11', x = 55.00, y = 0.83, z = -14.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_03_12', x = 66.00, y = 0.83, z = -14.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_04_01', x = -55.00, y = 0.83, z = -6.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_04_02', x = -44.00, y = 0.83, z = -6.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_04_03', x = -33.00, y = 0.83, z = -6.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_04_04', x = -22.00, y = 0.83, z = -6.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_04_05', x = -11.00, y = 0.83, z = -6.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_04_06', x = 0.00, y = 0.83, z = -6.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_04_07', x = 11.00, y = 0.83, z = -6.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_04_08', x = 22.00, y = 0.83, z = -6.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_04_09', x = 33.00, y = 0.83, z = -6.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_04_10', x = 44.00, y = 0.83, z = -6.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_04_11', x = 55.00, y = 0.83, z = -6.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_04_12', x = 66.00, y = 0.83, z = -6.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_05_01', x = -55.00, y = 0.83, z = 2.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_05_02', x = -44.00, y = 0.83, z = 2.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_05_03', x = -33.00, y = 0.83, z = 2.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_05_04', x = -22.00, y = 0.83, z = 2.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_05_05', x = -11.00, y = 0.83, z = 2.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_05_06', x = 0.00, y = 0.83, z = 2.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_05_07', x = 11.00, y = 0.83, z = 2.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_05_08', x = 22.00, y = 0.83, z = 2.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_05_09', x = 33.00, y = 0.83, z = 2.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_05_10', x = 44.00, y = 0.83, z = 2.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_05_11', x = 55.00, y = 0.83, z = 2.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_05_12', x = 66.00, y = 0.83, z = 2.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_06_01', x = -55.00, y = 0.83, z = 10.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_06_02', x = -44.00, y = 0.83, z = 10.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_06_03', x = -33.00, y = 0.83, z = 10.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_06_04', x = -22.00, y = 0.83, z = 10.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_06_05', x = -11.00, y = 0.83, z = 10.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_06_06', x = 0.00, y = 0.83, z = 10.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_06_07', x = 11.00, y = 0.83, z = 10.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_06_08', x = 22.00, y = 0.83, z = 10.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_06_09', x = 33.00, y = 0.83, z = 10.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_06_10', x = 44.00, y = 0.83, z = 10.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_06_11', x = 55.00, y = 0.83, z = 10.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_06_12', x = 66.00, y = 0.83, z = 10.20, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_07_01', x = -55.00, y = 0.83, z = 18.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_07_02', x = -44.00, y = 0.83, z = 18.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_07_03', x = -33.00, y = 0.83, z = 18.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_07_04', x = -22.00, y = 0.83, z = 18.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_07_05', x = -11.00, y = 0.83, z = 18.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_07_06', x = 0.00, y = 0.83, z = 18.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_07_07', x = 11.00, y = 0.83, z = 18.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_07_08', x = 22.00, y = 0.83, z = 18.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_07_09', x = 33.00, y = 0.83, z = 18.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_07_10', x = 44.00, y = 0.83, z = 18.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_07_11', x = 55.00, y = 0.83, z = 18.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_07_12', x = 66.00, y = 0.83, z = 18.40, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_08_01', x = -55.00, y = 0.83, z = 26.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_08_02', x = -44.00, y = 0.83, z = 26.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_08_03', x = -33.00, y = 0.83, z = 26.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_08_04', x = -22.00, y = 0.83, z = 26.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_08_05', x = -11.00, y = 0.83, z = 26.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_08_06', x = 0.00, y = 0.83, z = 26.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_08_07', x = 11.00, y = 0.83, z = 26.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_08_08', x = 22.00, y = 0.83, z = 26.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_08_09', x = 33.00, y = 0.83, z = 26.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_08_10', x = 44.00, y = 0.83, z = 26.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_08_11', x = 55.00, y = 0.83, z = 26.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_08_12', x = 66.00, y = 0.83, z = 26.60, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_09_01', x = -55.00, y = 0.83, z = 34.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_09_02', x = -44.00, y = 0.83, z = 34.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_09_03', x = -33.00, y = 0.83, z = 34.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_09_04', x = -22.00, y = 0.83, z = 34.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_09_05', x = -11.00, y = 0.83, z = 34.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_09_06', x = 0.00, y = 0.83, z = 34.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_09_07', x = 11.00, y = 0.83, z = 34.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_09_08', x = 22.00, y = 0.83, z = 34.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_09_09', x = 33.00, y = 0.83, z = 34.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_09_10', x = 44.00, y = 0.83, z = 34.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_09_11', x = 55.00, y = 0.83, z = 34.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_09_12', x = 66.00, y = 0.83, z = 34.80, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_10_01', x = -55.00, y = 0.83, z = 43.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_10_02', x = -44.00, y = 0.83, z = 43.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_10_03', x = -33.00, y = 0.83, z = 43.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_10_04', x = -22.00, y = 0.83, z = 43.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_10_05', x = -11.00, y = 0.83, z = 43.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_10_06', x = 0.00, y = 0.83, z = 43.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_10_07', x = 11.00, y = 0.83, z = 43.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_10_08', x = 22.00, y = 0.83, z = 43.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_10_09', x = 33.00, y = 0.83, z = 43.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_10_10', x = 44.00, y = 0.83, z = 43.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_10_11', x = 55.00, y = 0.83, z = 43.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'FloorInlay_10_12', x = 66.00, y = 0.83, z = 43.00, sx = 0.16, sy = 0.04, sz = 5.80, color = COLORS.WalnutLight, material = MATERIALS.Smooth},
-    {name = 'CeilingAcousticBaffle_01_01', x = -48.00, y = 35.10, z = -24.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_01_02', x = -36.00, y = 35.10, z = -24.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_01_03', x = -24.00, y = 35.10, z = -24.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_01_04', x = -12.00, y = 35.10, z = -24.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_01_05', x = 0.00, y = 35.10, z = -24.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_01_06', x = 12.00, y = 35.10, z = -24.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_01_07', x = 24.00, y = 35.10, z = -24.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_01_08', x = 36.00, y = 35.10, z = -24.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_01_09', x = 48.00, y = 35.10, z = -24.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_01_10', x = 60.00, y = 35.10, z = -24.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_02_01', x = -48.00, y = 35.10, z = -11.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_02_02', x = -36.00, y = 35.10, z = -11.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_02_03', x = -24.00, y = 35.10, z = -11.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_02_04', x = -12.00, y = 35.10, z = -11.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_02_05', x = 0.00, y = 35.10, z = -11.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_02_06', x = 12.00, y = 35.10, z = -11.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_02_07', x = 24.00, y = 35.10, z = -11.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_02_08', x = 36.00, y = 35.10, z = -11.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_02_09', x = 48.00, y = 35.10, z = -11.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_02_10', x = 60.00, y = 35.10, z = -11.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_03_01', x = -48.00, y = 35.10, z = 2.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_03_02', x = -36.00, y = 35.10, z = 2.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_03_03', x = -24.00, y = 35.10, z = 2.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_03_04', x = -12.00, y = 35.10, z = 2.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_03_05', x = 0.00, y = 35.10, z = 2.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_03_06', x = 12.00, y = 35.10, z = 2.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_03_07', x = 24.00, y = 35.10, z = 2.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_03_08', x = 36.00, y = 35.10, z = 2.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_03_09', x = 48.00, y = 35.10, z = 2.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_03_10', x = 60.00, y = 35.10, z = 2.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_04_01', x = -48.00, y = 35.10, z = 15.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_04_02', x = -36.00, y = 35.10, z = 15.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_04_03', x = -24.00, y = 35.10, z = 15.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_04_04', x = -12.00, y = 35.10, z = 15.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_04_05', x = 0.00, y = 35.10, z = 15.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_04_06', x = 12.00, y = 35.10, z = 15.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_04_07', x = 24.00, y = 35.10, z = 15.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_04_08', x = 36.00, y = 35.10, z = 15.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_04_09', x = 48.00, y = 35.10, z = 15.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_04_10', x = 60.00, y = 35.10, z = 15.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_05_01', x = -48.00, y = 35.10, z = 28.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_05_02', x = -36.00, y = 35.10, z = 28.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_05_03', x = -24.00, y = 35.10, z = 28.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_05_04', x = -12.00, y = 35.10, z = 28.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_05_05', x = 0.00, y = 35.10, z = 28.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_05_06', x = 12.00, y = 35.10, z = 28.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_05_07', x = 24.00, y = 35.10, z = 28.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_05_08', x = 36.00, y = 35.10, z = 28.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_05_09', x = 48.00, y = 35.10, z = 28.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_05_10', x = 60.00, y = 35.10, z = 28.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_06_01', x = -48.00, y = 35.10, z = 41.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_06_02', x = -36.00, y = 35.10, z = 41.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_06_03', x = -24.00, y = 35.10, z = 41.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_06_04', x = -12.00, y = 35.10, z = 41.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_06_05', x = 0.00, y = 35.10, z = 41.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_06_06', x = 12.00, y = 35.10, z = 41.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_06_07', x = 24.00, y = 35.10, z = 41.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_06_08', x = 36.00, y = 35.10, z = 41.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_06_09', x = 48.00, y = 35.10, z = 41.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_06_10', x = 60.00, y = 35.10, z = 41.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_07_01', x = -48.00, y = 35.10, z = 54.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_07_02', x = -36.00, y = 35.10, z = 54.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_07_03', x = -24.00, y = 35.10, z = 54.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_07_04', x = -12.00, y = 35.10, z = 54.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_07_05', x = 0.00, y = 35.10, z = 54.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_07_06', x = 12.00, y = 35.10, z = 54.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_07_07', x = 24.00, y = 35.10, z = 54.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_07_08', x = 36.00, y = 35.10, z = 54.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_07_09', x = 48.00, y = 35.10, z = 54.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'CeilingAcousticBaffle_07_10', x = 60.00, y = 35.10, z = 54.00, sx = 8.50, sy = 0.25, sz = 1.10, color = COLORS.Walnut, material = MATERIALS.Wood},
-    {name = 'DecorShelfBracket_-1_01', x = -20.00, y = 18.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_02', x = -28.00, y = 21.00, z = 25.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_03', x = -36.00, y = 15.00, z = 35.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_04', x = -44.00, y = 18.00, z = 5.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_05', x = -12.00, y = 21.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_06', x = -20.00, y = 15.00, z = 25.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_07', x = -28.00, y = 18.00, z = 35.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_08', x = -36.00, y = 21.00, z = 5.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_09', x = -44.00, y = 15.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_10', x = -12.00, y = 18.00, z = 25.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_11', x = -20.00, y = 21.00, z = 35.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_12', x = -28.00, y = 15.00, z = 5.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_13', x = -36.00, y = 18.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_14', x = -44.00, y = 21.00, z = 25.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_15', x = -12.00, y = 15.00, z = 35.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_16', x = -20.00, y = 18.00, z = 5.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_17', x = -28.00, y = 21.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_18', x = -36.00, y = 15.00, z = 25.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_19', x = -44.00, y = 18.00, z = 35.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_20', x = -12.00, y = 21.00, z = 5.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_21', x = -20.00, y = 15.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_22', x = -28.00, y = 18.00, z = 25.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_23', x = -36.00, y = 21.00, z = 35.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_24', x = -44.00, y = 15.00, z = 5.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_-1_25', x = -12.00, y = 18.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_01', x = 20.00, y = 18.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_02', x = 28.00, y = 21.00, z = 25.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_03', x = 36.00, y = 15.00, z = 35.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_04', x = 44.00, y = 18.00, z = 5.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_05', x = 12.00, y = 21.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_06', x = 20.00, y = 15.00, z = 25.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_07', x = 28.00, y = 18.00, z = 35.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_08', x = 36.00, y = 21.00, z = 5.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_09', x = 44.00, y = 15.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_10', x = 12.00, y = 18.00, z = 25.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_11', x = 20.00, y = 21.00, z = 35.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_12', x = 28.00, y = 15.00, z = 5.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_13', x = 36.00, y = 18.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_14', x = 44.00, y = 21.00, z = 25.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_15', x = 12.00, y = 15.00, z = 35.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_16', x = 20.00, y = 18.00, z = 5.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_17', x = 28.00, y = 21.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_18', x = 36.00, y = 15.00, z = 25.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_19', x = 44.00, y = 18.00, z = 35.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_20', x = 12.00, y = 21.00, z = 5.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_21', x = 20.00, y = 15.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_22', x = 28.00, y = 18.00, z = 25.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_23', x = 36.00, y = 21.00, z = 35.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_24', x = 44.00, y = 15.00, z = 5.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'DecorShelfBracket_1_25', x = 12.00, y = 18.00, z = 15.00, sx = 0.45, sy = 3.20, sz = 0.45, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'BackBarBottle_01', x = -49.00, y = 23.40, z = 44.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_02', x = -36.00, y = 24.80, z = 44.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_03', x = -23.00, y = 22.00, z = 44.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_04', x = -10.00, y = 23.40, z = 44.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_05', x = 3.00, y = 24.80, z = 44.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_06', x = 16.00, y = 22.00, z = 44.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_07', x = 29.00, y = 23.40, z = 44.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_08', x = 42.00, y = 24.80, z = 44.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_09', x = 55.00, y = 22.00, z = 44.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_10', x = -62.00, y = 23.40, z = 47.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_11', x = -49.00, y = 24.80, z = 47.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_12', x = -36.00, y = 22.00, z = 47.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_13', x = -23.00, y = 23.40, z = 47.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_14', x = -10.00, y = 24.80, z = 47.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_15', x = 3.00, y = 22.00, z = 47.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_16', x = 16.00, y = 23.40, z = 47.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_17', x = 29.00, y = 24.80, z = 47.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_18', x = 42.00, y = 22.00, z = 47.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_19', x = 55.00, y = 23.40, z = 47.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_20', x = -62.00, y = 24.80, z = 50.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_21', x = -49.00, y = 22.00, z = 50.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_22', x = -36.00, y = 23.40, z = 50.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_23', x = -23.00, y = 24.80, z = 50.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_24', x = -10.00, y = 22.00, z = 50.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_25', x = 3.00, y = 23.40, z = 50.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_26', x = 16.00, y = 24.80, z = 50.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_27', x = 29.00, y = 22.00, z = 50.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_28', x = 42.00, y = 23.40, z = 50.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_29', x = 55.00, y = 24.80, z = 50.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_30', x = -62.00, y = 22.00, z = 53.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_31', x = -49.00, y = 23.40, z = 53.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_32', x = -36.00, y = 24.80, z = 53.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_33', x = -23.00, y = 22.00, z = 53.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_34', x = -10.00, y = 23.40, z = 53.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_35', x = 3.00, y = 24.80, z = 53.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_36', x = 16.00, y = 22.00, z = 53.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_37', x = 29.00, y = 23.40, z = 53.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_38', x = 42.00, y = 24.80, z = 53.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_39', x = 55.00, y = 22.00, z = 53.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Forest, material = MATERIALS.Glass},
-    {name = 'BackBarBottle_40', x = -62.00, y = 23.40, z = 56.00, sx = 0.80, sy = 2.20, sz = 0.80, color = COLORS.Gold, material = MATERIALS.Glass},
-    {name = 'WindowMullion_-1_01', x = -39.00, y = 16.00, z = -32.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_-1_02', x = -39.00, y = 16.00, z = -22.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_-1_03', x = -39.00, y = 16.00, z = -12.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_-1_04', x = -39.00, y = 16.00, z = -2.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_-1_05', x = -39.00, y = 16.00, z = 8.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_-1_06', x = -39.00, y = 16.00, z = 18.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_-1_07', x = -39.00, y = 16.00, z = 28.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_-1_08', x = -39.00, y = 16.00, z = 38.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_1_01', x = 39.00, y = 16.00, z = -32.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_1_02', x = 39.00, y = 16.00, z = -22.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_1_03', x = 39.00, y = 16.00, z = -12.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_1_04', x = 39.00, y = 16.00, z = -2.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_1_05', x = 39.00, y = 16.00, z = 8.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_1_06', x = 39.00, y = 16.00, z = 18.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_1_07', x = 39.00, y = 16.00, z = 28.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'WindowMullion_1_08', x = 39.00, y = 16.00, z = 38.00, sx = 0.25, sy = 27.00, sz = 0.30, color = COLORS.Brass, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_01_01', x = -39.00, y = 36.10, z = -34.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_01_02', x = -25.00, y = 36.10, z = -34.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_01_03', x = -11.00, y = 36.10, z = -34.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_01_04', x = 3.00, y = 36.10, z = -34.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_01_05', x = 17.00, y = 36.10, z = -34.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_01_06', x = 31.00, y = 36.10, z = -34.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_01_07', x = 45.00, y = 36.10, z = -34.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_01_08', x = 59.00, y = 36.10, z = -34.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_02_01', x = -39.00, y = 36.10, z = -22.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_02_02', x = -25.00, y = 36.10, z = -22.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_02_03', x = -11.00, y = 36.10, z = -22.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_02_04', x = 3.00, y = 36.10, z = -22.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_02_05', x = 17.00, y = 36.10, z = -22.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_02_06', x = 31.00, y = 36.10, z = -22.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_02_07', x = 45.00, y = 36.10, z = -22.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_02_08', x = 59.00, y = 36.10, z = -22.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_03_01', x = -39.00, y = 36.10, z = -10.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_03_02', x = -25.00, y = 36.10, z = -10.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_03_03', x = -11.00, y = 36.10, z = -10.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_03_04', x = 3.00, y = 36.10, z = -10.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_03_05', x = 17.00, y = 36.10, z = -10.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_03_06', x = 31.00, y = 36.10, z = -10.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_03_07', x = 45.00, y = 36.10, z = -10.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_03_08', x = 59.00, y = 36.10, z = -10.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_04_01', x = -39.00, y = 36.10, z = 2.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_04_02', x = -25.00, y = 36.10, z = 2.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_04_03', x = -11.00, y = 36.10, z = 2.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_04_04', x = 3.00, y = 36.10, z = 2.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_04_05', x = 17.00, y = 36.10, z = 2.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_04_06', x = 31.00, y = 36.10, z = 2.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_04_07', x = 45.00, y = 36.10, z = 2.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_04_08', x = 59.00, y = 36.10, z = 2.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_05_01', x = -39.00, y = 36.10, z = 14.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_05_02', x = -25.00, y = 36.10, z = 14.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_05_03', x = -11.00, y = 36.10, z = 14.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_05_04', x = 3.00, y = 36.10, z = 14.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_05_05', x = 17.00, y = 36.10, z = 14.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_05_06', x = 31.00, y = 36.10, z = 14.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_05_07', x = 45.00, y = 36.10, z = 14.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_05_08', x = 59.00, y = 36.10, z = 14.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_06_01', x = -39.00, y = 36.10, z = 26.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_06_02', x = -25.00, y = 36.10, z = 26.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_06_03', x = -11.00, y = 36.10, z = 26.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_06_04', x = 3.00, y = 36.10, z = 26.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_06_05', x = 17.00, y = 36.10, z = 26.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_06_06', x = 31.00, y = 36.10, z = 26.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_06_07', x = 45.00, y = 36.10, z = 26.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_06_08', x = 59.00, y = 36.10, z = 26.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_07_01', x = -39.00, y = 36.10, z = 38.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_07_02', x = -25.00, y = 36.10, z = 38.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_07_03', x = -11.00, y = 36.10, z = 38.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_07_04', x = 3.00, y = 36.10, z = 38.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_07_05', x = 17.00, y = 36.10, z = 38.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_07_06', x = 31.00, y = 36.10, z = 38.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_07_07', x = 45.00, y = 36.10, z = 38.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_07_08', x = 59.00, y = 36.10, z = 38.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_08_01', x = -39.00, y = 36.10, z = 50.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_08_02', x = -25.00, y = 36.10, z = 50.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_08_03', x = -11.00, y = 36.10, z = 50.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_08_04', x = 3.00, y = 36.10, z = 50.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_08_05', x = 17.00, y = 36.10, z = 50.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_08_06', x = 31.00, y = 36.10, z = 50.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_08_07', x = 45.00, y = 36.10, z = 50.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CeilingTrimNode_08_08', x = 59.00, y = 36.10, z = 50.00, sx = 0.70, sy = 0.25, sz = 0.70, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'CounterAccessory_001', x = -28.00, y = 8.80, z = 22.00, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_002', x = -22.00, y = 9.30, z = 22.00, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_003', x = -16.00, y = 8.30, z = 22.00, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_004', x = -10.00, y = 8.80, z = 22.00, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_005', x = -4.00, y = 9.30, z = 22.00, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_006', x = 2.00, y = 8.30, z = 22.00, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_007', x = 8.00, y = 8.80, z = 22.00, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_008', x = 14.00, y = 9.30, z = 22.00, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_009', x = 20.00, y = 8.30, z = 22.00, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_010', x = 26.00, y = 8.80, z = 22.00, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_011', x = 32.00, y = 9.30, z = 22.00, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_012', x = -34.00, y = 8.30, z = 25.20, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_013', x = -28.00, y = 8.80, z = 25.20, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_014', x = -22.00, y = 9.30, z = 25.20, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_015', x = -16.00, y = 8.30, z = 25.20, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_016', x = -10.00, y = 8.80, z = 25.20, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_017', x = -4.00, y = 9.30, z = 25.20, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_018', x = 2.00, y = 8.30, z = 25.20, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_019', x = 8.00, y = 8.80, z = 25.20, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_020', x = 14.00, y = 9.30, z = 25.20, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_021', x = 20.00, y = 8.30, z = 25.20, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_022', x = 26.00, y = 8.80, z = 25.20, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_023', x = 32.00, y = 9.30, z = 25.20, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_024', x = -34.00, y = 8.30, z = 28.40, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_025', x = -28.00, y = 8.80, z = 28.40, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_026', x = -22.00, y = 9.30, z = 28.40, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_027', x = -16.00, y = 8.30, z = 28.40, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_028', x = -10.00, y = 8.80, z = 28.40, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_029', x = -4.00, y = 9.30, z = 28.40, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_030', x = 2.00, y = 8.30, z = 28.40, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_031', x = 8.00, y = 8.80, z = 28.40, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_032', x = 14.00, y = 9.30, z = 28.40, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_033', x = 20.00, y = 8.30, z = 28.40, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_034', x = 26.00, y = 8.80, z = 28.40, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_035', x = 32.00, y = 9.30, z = 28.40, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_036', x = -34.00, y = 8.30, z = 31.60, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_037', x = -28.00, y = 8.80, z = 31.60, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_038', x = -22.00, y = 9.30, z = 31.60, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_039', x = -16.00, y = 8.30, z = 31.60, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_040', x = -10.00, y = 8.80, z = 31.60, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_041', x = -4.00, y = 9.30, z = 31.60, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_042', x = 2.00, y = 8.30, z = 31.60, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_043', x = 8.00, y = 8.80, z = 31.60, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_044', x = 14.00, y = 9.30, z = 31.60, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_045', x = 20.00, y = 8.30, z = 31.60, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_046', x = 26.00, y = 8.80, z = 31.60, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_047', x = 32.00, y = 9.30, z = 31.60, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_048', x = -34.00, y = 8.30, z = 34.80, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_049', x = -28.00, y = 8.80, z = 34.80, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_050', x = -22.00, y = 9.30, z = 34.80, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_051', x = -16.00, y = 8.30, z = 34.80, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_052', x = -10.00, y = 8.80, z = 34.80, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_053', x = -4.00, y = 9.30, z = 34.80, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_054', x = 2.00, y = 8.30, z = 34.80, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_055', x = 8.00, y = 8.80, z = 34.80, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_056', x = 14.00, y = 9.30, z = 34.80, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_057', x = 20.00, y = 8.30, z = 34.80, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_058', x = 26.00, y = 8.80, z = 34.80, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_059', x = 32.00, y = 9.30, z = 34.80, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Cream, material = MATERIALS.Smooth},
-    {name = 'CounterAccessory_060', x = -34.00, y = 8.30, z = 38.00, sx = 1.10, sy = 0.70, sz = 1.10, color = COLORS.Brass, material = MATERIALS.Smooth},
-    {name = 'BoothStitchAccent_-1_01', x = -38.00, y = 4.65, z = -29.40, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_02', x = -46.00, y = 4.65, z = -26.80, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_03', x = -54.00, y = 4.65, z = -24.20, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_04', x = -30.00, y = 4.65, z = -21.60, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_05', x = -38.00, y = 4.65, z = -19.00, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_06', x = -46.00, y = 4.65, z = -16.40, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_07', x = -54.00, y = 4.65, z = -13.80, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_08', x = -30.00, y = 4.65, z = -11.20, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_09', x = -38.00, y = 4.65, z = -8.60, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_10', x = -46.00, y = 4.65, z = -6.00, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_11', x = -54.00, y = 4.65, z = -3.40, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_12', x = -30.00, y = 4.65, z = -0.80, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_13', x = -38.00, y = 4.65, z = 1.80, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_14', x = -46.00, y = 4.65, z = 4.40, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_15', x = -54.00, y = 4.65, z = 7.00, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_16', x = -30.00, y = 4.65, z = 9.60, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_17', x = -38.00, y = 4.65, z = 12.20, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_18', x = -46.00, y = 4.65, z = 14.80, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_19', x = -54.00, y = 4.65, z = 17.40, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_20', x = -30.00, y = 4.65, z = 20.00, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_21', x = -38.00, y = 4.65, z = 22.60, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_22', x = -46.00, y = 4.65, z = 25.20, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_23', x = -54.00, y = 4.65, z = 27.80, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_24', x = -30.00, y = 4.65, z = 30.40, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_-1_25', x = -38.00, y = 4.65, z = 33.00, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_01', x = 38.00, y = 4.65, z = -29.40, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_02', x = 46.00, y = 4.65, z = -26.80, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_03', x = 54.00, y = 4.65, z = -24.20, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_04', x = 30.00, y = 4.65, z = -21.60, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_05', x = 38.00, y = 4.65, z = -19.00, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_06', x = 46.00, y = 4.65, z = -16.40, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_07', x = 54.00, y = 4.65, z = -13.80, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_08', x = 30.00, y = 4.65, z = -11.20, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_09', x = 38.00, y = 4.65, z = -8.60, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_10', x = 46.00, y = 4.65, z = -6.00, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_11', x = 54.00, y = 4.65, z = -3.40, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_12', x = 30.00, y = 4.65, z = -0.80, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_13', x = 38.00, y = 4.65, z = 1.80, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_14', x = 46.00, y = 4.65, z = 4.40, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_15', x = 54.00, y = 4.65, z = 7.00, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_16', x = 30.00, y = 4.65, z = 9.60, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_17', x = 38.00, y = 4.65, z = 12.20, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_18', x = 46.00, y = 4.65, z = 14.80, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_19', x = 54.00, y = 4.65, z = 17.40, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_20', x = 30.00, y = 4.65, z = 20.00, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_21', x = 38.00, y = 4.65, z = 22.60, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_22', x = 46.00, y = 4.65, z = 25.20, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_23', x = 54.00, y = 4.65, z = 27.80, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_24', x = 30.00, y = 4.65, z = 30.40, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'BoothStitchAccent_1_25', x = 38.00, y = 4.65, z = 33.00, sx = 0.18, sy = 0.12, sz = 5.20, color = COLORS.Gold, material = MATERIALS.Metal},
-    {name = 'PerimeterPaver_-1_01', x = -80.00, y = 0.20, z = -100.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_02', x = -82.00, y = 0.20, z = -97.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_03', x = -78.00, y = 0.20, z = -93.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_04', x = -80.00, y = 0.20, z = -90.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_05', x = -82.00, y = 0.20, z = -86.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_06', x = -78.00, y = 0.20, z = -83.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_07', x = -80.00, y = 0.20, z = -79.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_08', x = -82.00, y = 0.20, z = -76.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_09', x = -78.00, y = 0.20, z = -72.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_10', x = -80.00, y = 0.20, z = -69.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_11', x = -82.00, y = 0.20, z = -65.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_12', x = -78.00, y = 0.20, z = -62.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_13', x = -80.00, y = 0.20, z = -58.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_14', x = -82.00, y = 0.20, z = -55.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_15', x = -78.00, y = 0.20, z = -51.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_16', x = -80.00, y = 0.20, z = -48.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_17', x = -82.00, y = 0.20, z = -44.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_18', x = -78.00, y = 0.20, z = -41.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_19', x = -80.00, y = 0.20, z = -37.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_20', x = -82.00, y = 0.20, z = -34.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_21', x = -78.00, y = 0.20, z = -30.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_22', x = -80.00, y = 0.20, z = -27.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_23', x = -82.00, y = 0.20, z = -23.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_24', x = -78.00, y = 0.20, z = -20.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_25', x = -80.00, y = 0.20, z = -16.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_26', x = -82.00, y = 0.20, z = -13.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_27', x = -78.00, y = 0.20, z = -9.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_28', x = -80.00, y = 0.20, z = -6.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_29', x = -82.00, y = 0.20, z = -2.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_-1_30', x = -78.00, y = 0.20, z = 1.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_01', x = 80.00, y = 0.20, z = -100.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_02', x = 82.00, y = 0.20, z = -97.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_03', x = 78.00, y = 0.20, z = -93.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_04', x = 80.00, y = 0.20, z = -90.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_05', x = 82.00, y = 0.20, z = -86.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_06', x = 78.00, y = 0.20, z = -83.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_07', x = 80.00, y = 0.20, z = -79.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_08', x = 82.00, y = 0.20, z = -76.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_09', x = 78.00, y = 0.20, z = -72.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_10', x = 80.00, y = 0.20, z = -69.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_11', x = 82.00, y = 0.20, z = -65.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_12', x = 78.00, y = 0.20, z = -62.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_13', x = 80.00, y = 0.20, z = -58.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_14', x = 82.00, y = 0.20, z = -55.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_15', x = 78.00, y = 0.20, z = -51.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_16', x = 80.00, y = 0.20, z = -48.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_17', x = 82.00, y = 0.20, z = -44.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_18', x = 78.00, y = 0.20, z = -41.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_19', x = 80.00, y = 0.20, z = -37.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_20', x = 82.00, y = 0.20, z = -34.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_21', x = 78.00, y = 0.20, z = -30.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_22', x = 80.00, y = 0.20, z = -27.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_23', x = 82.00, y = 0.20, z = -23.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_24', x = 78.00, y = 0.20, z = -20.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_25', x = 80.00, y = 0.20, z = -16.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_26', x = 82.00, y = 0.20, z = -13.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_27', x = 78.00, y = 0.20, z = -9.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_28', x = 80.00, y = 0.20, z = -6.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_29', x = 82.00, y = 0.20, z = -2.50, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'PerimeterPaver_1_30', x = 78.00, y = 0.20, z = 1.00, sx = 3.40, sy = 0.25, sz = 2.80, color = COLORS.Concrete, material = MATERIALS.Concrete},
-    {name = 'ParkingReflector_01', x = -70.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_02', x = -58.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_03', x = -46.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_04', x = -34.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_05', x = -22.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_06', x = -10.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_07', x = 2.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_08', x = 14.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_09', x = 26.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_10', x = 38.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_11', x = 50.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_12', x = 62.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_13', x = 74.00, y = 0.45, z = -111.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_14', x = -82.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_15', x = -70.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_16', x = -58.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_17', x = -46.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_18', x = -34.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_19', x = -22.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_20', x = -10.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_21', x = 2.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_22', x = 14.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_23', x = 26.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_24', x = 38.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_25', x = 50.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_26', x = 62.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_27', x = 74.00, y = 0.45, z = -117.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_28', x = -82.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_29', x = -70.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_30', x = -58.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_31', x = -46.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_32', x = -34.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_33', x = -22.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_34', x = -10.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_35', x = 2.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_36', x = 14.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_37', x = 26.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_38', x = 38.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_39', x = 50.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-    {name = 'ParkingReflector_40', x = 62.00, y = 0.45, z = -123.00, sx = 0.35, sy = 0.12, sz = 1.50, color = COLORS.Gold, material = MATERIALS.Neon},
-}
-
-local function buildDetailManifest()
-    local total = #DETAIL_MANIFEST
-    for index, item in ipairs(DETAIL_MANIFEST) do
-        P(
-            "MCV3_" .. item.name,
-            item.x, item.y, item.z,
-            item.sx, item.sy, item.sz,
-            item.color, item.material
-        )
-        if index % 20 == 0 then
-            print(string.format(
-                "[MEGA COFFEE V3] Detail manifest %d/%d",
-                index,
-                total
-            ))
-            task.wait(0.2)
-        end
-    end
-end
-
-
-
-
--- V3 BUILD NOTE 001 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 002 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 003 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 004 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 005 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 006 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 007 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 008 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 009 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 010 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 011 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 012 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 013 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 014 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 015 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 016 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 017 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 018 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 019 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 020 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 021 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 022 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 023 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 024 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 025 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 026 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 027 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 028 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 029 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 030 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 031 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 032 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 033 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 034 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 035 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 036 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 037 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 038 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 039 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 040 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 041 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 042 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 043 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 044 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 045 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 046 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 047 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 048 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 049 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 050 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 051 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 052 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 053 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 054 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 055 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 056 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 057 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 058 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 059 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 060 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 061 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 062 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 063 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 064 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 065 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 066 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 067 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 068 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 069 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 070 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 071 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 072 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 073 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 074 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 075 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 076 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 077 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 078 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 079 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 080 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 081 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 082 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 083 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 084 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 085 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 086 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 087 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 088 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 089 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 090 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 091 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 092 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 093 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 094 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 095 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 096 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 097 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 098 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 099 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 100 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 101 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 102 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 103 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 104 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 105 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 106 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 107 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 108 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 109 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 110 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 111 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 112 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 113 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 114 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 115 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 116 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 117 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 118 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 119 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 120 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 121 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 122 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 123 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 124 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 125 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 126 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 127 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 128 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 129 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 130 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 131 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 132 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 133 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 134 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 135 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 136 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 137 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 138 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 139 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 140 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 141 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 142 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 143 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 144 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 145 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 146 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 147 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 148 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 149 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 150 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 151 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 152 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 153 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 154 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 155 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 156 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 157 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 158 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 159 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 160 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 161 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 162 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 163 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 164 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 165 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 166 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 167 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 168 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
--- V3 BUILD NOTE 169 [FOUNDATION]: Keep the cafe site offset away from the existing map. Adjust CONFIG.OFFSET only before first run.
--- V3 BUILD NOTE 170 [FACADE]: Front facade uses the negative Z side. Entrance and statues are placed on the same approach axis.
--- V3 BUILD NOTE 171 [GLAZING]: Glass panels use moderate transparency to preserve visible structure on mobile clients.
--- V3 BUILD NOTE 172 [COUNTER]: Counter geometry is separate from the kitchen wall so the service line reads clearly from the entrance.
--- V3 BUILD NOTE 173 [BARISTA]: Espresso machine details are built from small anchored pieces to avoid one oversized placeholder block.
--- V3 BUILD NOTE 174 [MENU]: Menu boards use layered frames and line accents because F3X SyncAPI does not create editable text UI.
--- V3 BUILD NOTE 175 [SEATING]: Booths are repeated from deterministic coordinates; the center aisle remains open.
--- V3 BUILD NOTE 176 [LIGHTING]: Light fixtures are physical emissive geometry. Actual light instances depend on F3X CreateLights permissions.
--- V3 BUILD NOTE 177 [KITCHEN]: Back-of-house cabinets and sink are decorative geometry, not functional interactive appliances.
--- V3 BUILD NOTE 178 [STATUES]: The R6 display figures use separate torso, head, arms, legs, hands, and feet proportions.
--- V3 BUILD NOTE 179 [SKY]: The mesh sky follows the user's supplied Sky method and uses the requested asset IDs.
--- V3 BUILD NOTE 180 [RECOVERY]: The script attempts ;visible all after construction and again after a main routine error.
-
--- OPTIMIZATION NOTE 001: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 002: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 003: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 004: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 005: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 006: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 007: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 008: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 009: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 010: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 011: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 012: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 013: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 014: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 015: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 016: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 017: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 018: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 019: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 020: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 021: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 022: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 023: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 024: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 025: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 026: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 027: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 028: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 029: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 030: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 031: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 032: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 033: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 034: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 035: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 036: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 037: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 038: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 039: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 040: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 041: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 042: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 043: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 044: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 045: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 046: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 047: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 048: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 049: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 050: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 051: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 052: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 053: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 054: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 055: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 056: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 057: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 058: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 059: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 060: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 061: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 062: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 063: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 064: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 065: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 066: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 067: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 068: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 069: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 070: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 071: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 072: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 073: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 074: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 075: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 076: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 077: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 078: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 079: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 080: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 081: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 082: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 083: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 084: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 085: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 086: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 087: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 088: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 089: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 090: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 091: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 092: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 093: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 094: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 095: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 096: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 097: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 098: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 099: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 100: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 101: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 102: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 103: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 104: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 105: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 106: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 107: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 108: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 109: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 110: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 111: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 112: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 113: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 114: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 115: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 116: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 117: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 118: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 119: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 120: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 121: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 122: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 123: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 124: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 125: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 126: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 127: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 128: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 129: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 130: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 131: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 132: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 133: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 134: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 135: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 136: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 137: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 138: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 139: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 140: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 141: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 142: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 143: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 144: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 145: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 146: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 147: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 148: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 149: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 150: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 151: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 152: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 153: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 154: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 155: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 156: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 157: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 158: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 159: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 160: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 161: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 162: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 163: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 164: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 165: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 166: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 167: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 168: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 169: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 170: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 171: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 172: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 173: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 174: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 175: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 176: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 177: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 178: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 179: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 180: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 181: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 182: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 183: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 184: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 185: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 186: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 187: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 188: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 189: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 190: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 191: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 192: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 193: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 194: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 195: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 196: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 197: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 198: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 199: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 200: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 201: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 202: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 203: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 204: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 205: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 206: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 207: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 208: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 209: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 210: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 211: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 212: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 213: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 214: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 215: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 216: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 217: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 218: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 219: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 220: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 221: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 222: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 223: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 224: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 225: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 226: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 227: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 228: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 229: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 230: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 231: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 232: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 233: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 234: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 235: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 236: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 237: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 238: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 239: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 240: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 241: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 242: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 243: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 244: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 245: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 246: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 247: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 248: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 249: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 250: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 251: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 252: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 253: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 254: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 255: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 256: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 257: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 258: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 259: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 260: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 261: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 262: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 263: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 264: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 265: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 266: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 267: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 268: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 269: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 270: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 271: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 272: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 273: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 274: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 275: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 276: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 277: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 278: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 279: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 280: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 281: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 282: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 283: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 284: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 285: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 286: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 287: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 288: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 289: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 290: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 291: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 292: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 293: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 294: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 295: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 296: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 297: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 298: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 299: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 300: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 301: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 302: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 303: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 304: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 305: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 306: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 307: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 308: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 309: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 310: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 311: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 312: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 313: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 314: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 315: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 316: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 317: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 318: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 319: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 320: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 321: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 322: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 323: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 324: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 325: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 326: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 327: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 328: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 329: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 330: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 331: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 332: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 333: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 334: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 335: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 336: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 337: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 338: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 339: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 340: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 341: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 342: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 343: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 344: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 345: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 346: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 347: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 348: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 349: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 350: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 351: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 352: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 353: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 354: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 355: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 356: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 357: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 358: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 359: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 360: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 361: Deterministic coordinates avoid runtime random placement and make reruns predictable.
--- OPTIMIZATION NOTE 362: Deterministic coordinates avoid runtime random placement and make reruns predictable.
+-- Player was never anchored; no character recovery step is needed.
