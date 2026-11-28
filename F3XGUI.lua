@@ -4207,14 +4207,23 @@ if generatedParts[373] then
     spawnPos = generatedParts[373].Position
 end
 
+-- =========================================
+-- UNETHICALNETWORKS730 STATUE
+-- Single statue in front of MEGA COFFEE
+-- =========================================
+
 local function buildStatue(prefix, x, z, skin, shirt, pants, hat, band, smile)
+
     local y = spawnPos.Y + 0.5
 
     local function make(name, size, pos, color)
+
         local cf = CFrame.new(pos)
+
         local p = CreatePart("Normal", cf, workspace)
+
         if not p then
-            warn("Failed: " .. name)
+            warn("Failed to create statue part: " .. name)
             return nil
         end
 
@@ -4224,95 +4233,125 @@ local function buildStatue(prefix, x, z, skin, shirt, pants, hat, band, smile)
         Setmate(p, Enum.Material.SmoothPlastic)
         SetAnchor(true, p)
         SetCollision(p, false)
+
         return p
     end
 
-    -- Legs
-    make("LeftLeg", Vector3.new(3,7,3),
-        Vector3.new(x-1.5,y+3.5,z), pants)
-    make("RightLeg", Vector3.new(3,7,3),
-        Vector3.new(x+1.5,y+3.5,z), pants)
+    -- LEGS
+    make("LeftLeg",
+        Vector3.new(3,7,3),
+        Vector3.new(x-1.5,y+3.5,z),
+        pants)
 
-    -- Torso and arms
-    make("Torso", Vector3.new(6,7,3),
-        Vector3.new(x,y+10.5,z), shirt)
-    make("LeftArm", Vector3.new(2.5,7,2.5),
-        Vector3.new(x-4.25,y+10.5,z), skin)
-    make("RightArm", Vector3.new(2.5,7,2.5),
-        Vector3.new(x+4.25,y+10.5,z), skin)
+    make("RightLeg",
+        Vector3.new(3,7,3),
+        Vector3.new(x+1.5,y+3.5,z),
+        pants)
 
-    -- Head
-    make("Head", Vector3.new(4,4,4),
-        Vector3.new(x,y+16,z), skin)
+    -- TORSO
+    make("Torso",
+        Vector3.new(6,7,3),
+        Vector3.new(x,y+10.5,z),
+        shirt)
 
-    -- Fedora: rectangular approximation
-    make("HatBrim", Vector3.new(6,0.5,5),
-        Vector3.new(x,y+18.25,z), hat)
-    make("HatCrown", Vector3.new(3.8,1.7,3.8),
-        Vector3.new(x,y+19.3,z), hat)
-    make("HatBand", Vector3.new(3.9,0.3,3.9),
-        Vector3.new(x,y+18.75,z), band)
+    -- ARMS
+    make("LeftArm",
+        Vector3.new(2.5,7,2.5),
+        Vector3.new(x-4.25,y+10.5,z),
+        skin)
 
-    -- Small flag
-    make("FlagPole", Vector3.new(0.15,1.5,0.15),
-        Vector3.new(x+2.5,y+19.5,z), Color3.fromRGB(30,30,30))
-    make("Flag", Vector3.new(0.9,0.6,0.15),
-        Vector3.new(x+2.9,y+20,z), Color3.fromRGB(210,65,35))
+    make("RightArm",
+        Vector3.new(2.5,7,2.5),
+        Vector3.new(x+4.25,y+10.5,z),
+        skin)
 
-    -- Chest decoration (front faces -Z)
+    -- HEAD
+    make("Head",
+        Vector3.new(4,4,4),
+        Vector3.new(x,y+16,z),
+        skin)
+
+    -- FEDORA HAT
+    make("HatBrim",
+        Vector3.new(6,0.5,5),
+        Vector3.new(x,y+18.25,z),
+        hat)
+
+    make("HatCrown",
+        Vector3.new(3.8,1.7,3.8),
+        Vector3.new(x,y+19.3,z),
+        hat)
+
+    make("HatBand",
+        Vector3.new(3.9,0.3,3.9),
+        Vector3.new(x,y+18.75,z),
+        band)
+
+    -- SMALL FLAG
+    make("FlagPole",
+        Vector3.new(0.15,1.5,0.15),
+        Vector3.new(x+2.5,y+19.5,z),
+        Color3.fromRGB(30,30,30))
+
+    make("Flag",
+        Vector3.new(0.9,0.6,0.15),
+        Vector3.new(x+2.9,y+20,z),
+        Color3.fromRGB(210,65,35))
+
+    -- WHITE CHEST PANEL
     if smile then
-        make("WhitePanel", Vector3.new(4.4,4,0.12),
+
+        make("WhitePanel",
+            Vector3.new(4.4,4,0.12),
             Vector3.new(x,y+10.5,z-1.57),
             Color3.fromRGB(235,235,225))
 
-        make("YellowSmile", Vector3.new(3,3,0.15),
+        -- YELLOW SMILE
+        make("YellowSmile",
+            Vector3.new(3,3,0.15),
             Vector3.new(x,y+10.5,z-1.68),
             Color3.fromRGB(245,215,35))
 
-        make("LeftEye", Vector3.new(0.4,0.5,0.1),
+        -- LEFT EYE
+        make("LeftEye",
+            Vector3.new(0.4,0.5,0.1),
             Vector3.new(x-0.65,y+11,z-1.8),
             Color3.fromRGB(20,20,20))
 
-        make("RightEye", Vector3.new(0.4,0.5,0.1),
+        -- RIGHT EYE
+        make("RightEye",
+            Vector3.new(0.4,0.5,0.1),
             Vector3.new(x+0.65,y+11,z-1.8),
             Color3.fromRGB(20,20,20))
 
-        make("Mouth", Vector3.new(1.2,0.4,0.1),
+        -- MOUTH
+        make("Mouth",
+            Vector3.new(1.2,0.4,0.1),
             Vector3.new(x,y+9.8,z-1.8),
             Color3.fromRGB(20,20,20))
-    else
-        make("UNPanel", Vector3.new(3.5,3,0.12),
-            Vector3.new(x,y+10.5,z-1.57),
-            Color3.fromRGB(80,105,150))
+
     end
 end
 
--- LEFT: UnethicalNetworks730
+
+-- =========================================
+-- CREATE ONLY ONE STATUE
+-- =========================================
+
 buildStatue(
     "Statue_UnethicalNetworks730",
-    spawnPos.X-7,
-    spawnPos.Z-8,
+    spawnPos.X,
+    spawnPos.Z - 8,
+
     Color3.fromRGB(12,12,15),
     Color3.fromRGB(12,12,15),
     Color3.fromRGB(12,12,15),
+
     Color3.fromRGB(42,29,25),
     Color3.fromRGB(135,25,35),
+
     true
 )
-
--- RIGHT: 1x1x1x1x1x1x1x1x1gof
-buildStatue(
-    "Statue_1x1x1x1x1x1x1x1x1gof",
-    spawnPos.X+7,
-    spawnPos.Z-8,
-    Color3.fromRGB(0,210,215),
-    Color3.fromRGB(125,91,65),
-    Color3.fromRGB(0,105,170),
-    Color3.fromRGB(42,29,25),
-    Color3.fromRGB(135,25,35),
-    false
-)
-
 -- Flush all original and added F3X changes.
 FlushDecor()
 
